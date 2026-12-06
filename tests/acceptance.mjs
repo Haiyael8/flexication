@@ -1,6 +1,6 @@
 // Run: node tests/acceptance.mjs
-import { calcEligibility, validateUsedDays } from '../lib/eligibility.js';
-import { dayValueGross, monthlyDeduction, dayValueNet, validateSimulator } from '../lib/pricing.js';
+import { calcEligibility, validateUsedDays, rangeText } from '../lib/eligibility.js';
+import { dayValueGross, totalEstimate, monthlyDeduction, dayValueNet, validateSimulator } from '../lib/pricing.js';
 import { isCounted, isWindowOpen, statusInfo, requestNumber } from '../lib/rules.js';
 
 let failed = 0;
@@ -16,9 +16,15 @@ for (const [used, sell] of [[5, 0], [7, 4], [10, 4], [14, 4], [18, 4], [21, 2], 
   check(`23 days, used ${used}: buy 9, sell ${sell}`, [e.maxBuy, e.maxSell], [9, sell]);
 }
 
+check('range text 8', rangeText(8), '1 to 8 days');
+check('range text 4', rangeText(4), '1 to 4 days');
+check('range text 1', rangeText(1), '1 day');
+check('range text 0', rangeText(0), 'Not eligible');
+
 // Simulator.
 check('salary 15000 at 100% = 694.44', dayValueGross(15000, 100), 694.44);
 check('salary 15000 at 80% = 868.06', dayValueGross(15000, 80), 868.06);
+check('5 days x 694.44 = 3472.20 exactly', totalEstimate(5, 694.44), 3472.2);
 check('monthly deduction over 5 payslips', monthlyDeduction(3472.2), 694.44);
 check('net with 30% tax', dayValueNet(694.44, 30), 486.11);
 

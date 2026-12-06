@@ -1,7 +1,7 @@
 // A small in-browser stand-in for the supabase-js calls the pages use.
 // Data lives in localStorage, and the same rules as the database policies (ARCHITECTURE 3.4)
 // are applied here, so a blocked action behaves like it will with the real backend.
-import { todayIsrael, isWindowOpen, isCounted } from '../lib/rules.js';
+import { todayIsrael, isWindowOpen, isCounted, addDays } from '../lib/rules.js';
 import { buildSeed, DEMO_VERSION } from './mock-data.js';
 
 const DB_KEY = 'flexication.demo.db';
@@ -28,7 +28,9 @@ function load() {
   } catch {
     db = null;
   }
-  if (!db || db.version !== DEMO_VERSION) db = buildSeed(todayIsrael());
+  // Reseed on a new data version, and after 20 days, because the demo windows are relative to the seed date.
+  const stale = db && db.seededOn && addDays(db.seededOn, 20) < todayIsrael();
+  if (!db || db.version !== DEMO_VERSION || stale) db = buildSeed(todayIsrael());
   return db;
 }
 const save = (db) => store(DB_KEY, JSON.stringify(db));
@@ -247,6 +249,8 @@ class Query {
       manager_email: r.manager_email.toLowerCase(),
       senior_manager_email: r.senior_manager_email ? r.senior_manager_email.toLowerCase() : null,
       declaration_accepted: true,
+      // Optional estimate from the simulator (gross). Null when the simulator was not used.
+      estimated_total_gross: Number.isFinite(r.estimated_total_gross) ? r.estimated_total_gross : null,
       status: 'pending',
       decided_at: null,
       created_at: new Date().toISOString(),

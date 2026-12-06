@@ -1,4 +1,5 @@
 import { dateIsrael } from '../lib/rules.js';
+import { icon } from './icons.js';
 
 // Shows a message in an aria-live element. kind: 'error' | 'ok' | 'info'. Empty text clears it.
 export function showMessage(el, text, kind = 'info') {
@@ -55,7 +56,7 @@ export function renderHeader(headerEl, profile, onSignOut) {
     el(
       'div',
       { class: 'user-area' },
-      el('span', { text: profile.full_name }),
+      el('span', { class: 'user-name' }, icon('user'), profile.full_name),
       el('span', { class: 'role-badge', text: profile.role === 'hr' ? 'HR' : profile.role }),
       el('button', { type: 'button', class: 'btn btn-outline', onclick: onSignOut, text: 'Sign out' }),
     ),

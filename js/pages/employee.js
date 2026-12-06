@@ -1,29 +1,79 @@
 import { initProtectedPage } from '../auth.js';
 import { sb } from '../data-source.js';
-import { calcEligibility, validateUsedDays, whyNotSell } from '../../lib/eligibility.js';
+import { calcEligibility, validateUsedDays, whyNotSell, rangeText } from '../../lib/eligibility.js';
 import {
-  dayValueGross, dayValueNet, monthlyDeduction, validateSimulator, formatMoney,
+  dayValueGross, dayValueNet, monthlyDeduction, totalEstimate, validateSimulator, formatMoney,
 } from '../../lib/pricing.js';
 import { todayIsrael, isWindowOpen, isCounted, statusInfo, requestNumber } from '../../lib/rules.js';
 import { askAi, DEMO_NOTICE } from '../mock-ai.js';
 import { el, showMessage, formatDate, badge, typeBadge } from '../ui.js';
-import { applyIcons } from '../icons.js';
+import { applyIcons, icon } from '../icons.js';
 
 const $ = (id) => document.getElementById(id);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SCREENS = ['onboarding', 'request', 'confirm', 'summary'];
+
+// Four steps. Steps 2 and 3 share a layout with the optional tools (simulator, AI interview) on the right.
+const STEP_OF = { onboarding: 1, options: 2, request: 3, summary: 4 };
+
+function setStep(n) {
+  for (const li of $('steps').querySelectorAll('li')) {
+    const step = Number(li.dataset.step);
+    li.classList.toggle('is-done', step < n);
+    li.classList.toggle('is-current', step === n);
+    if (step === n) li.setAttribute('aria-current', 'step');
+    else li.removeAttribute('aria-current');
+    const dot = li.querySelector('.step-dot');
+    dot.replaceChildren(step < n ? icon('check') : String(step));
+  }
+}
+
+// On "Your Request" the optional tools become floating icons that open as panels.
+const PANELS = { sim: { card: 'card-sim', fab: 'fab-sim', focus: 'salary' }, ai: { card: 'card-ai', fab: 'fab-ai', focus: 'chat-input' } };
+
+function closePanels() {
+  for (const p of Object.values(PANELS)) {
+    $(p.card).classList.remove('is-open');
+    $(p.fab).setAttribute('aria-expanded', 'false');
+    $(p.fab).classList.remove('is-active');
+  }
+  $('side-col').classList.remove('has-open');
+  $('work').classList.remove('panel-open');
+}
+
+function togglePanel(which) {
+  const p = PANELS[which];
+  const open = !$(p.card).classList.contains('is-open');
+  $(p.card).classList.toggle('is-open', open);
+  $(p.fab).setAttribute('aria-expanded', String(open));
+  $(p.fab).classList.toggle('is-active', open);
+  const any = Object.values(PANELS).some((x) => $(x.card).classList.contains('is-open'));
+  $('side-col').classList.toggle('has-open', any);
+  $('work').classList.toggle('panel-open', any);
+  if (open) $(p.focus).focus();
+}
+
+function setFloating(on) {
+  $('work').classList.toggle('floating', on);
+  $('fabs').hidden = !on;
+  closePanels();
+}
 
 function showScreen(name) {
-  for (const s of SCREENS) $(`screen-${s}`).hidden = s !== name;
-  const heading = $(`h-${name}`);
-  if (heading) heading.focus({ preventScroll: true });
+  for (const s of ['onboarding', 'options', 'request', 'summary']) $(`screen-${s}`).hidden = s !== name;
+  const inWork = name === 'options' || name === 'request';
+  $('work').hidden = !inWork;
+  setFloating(name === 'request');
+  if (inWork) $('work-main').prepend($('steps'));
+  else document.querySelector('main').insertBefore($('steps'), $('screen-onboarding'));
+  $('steps').hidden = false;
+  setStep(STEP_OF[name]);
+  $(`h-${name}`)?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
 function setError(inputId, text) {
   const input = $(inputId);
-  const errorEl = $(`${inputId}-error`);
-  errorEl.textContent = text || '';
+  $(`${inputId}-error`).textContent = text || '';
   if (text) input.setAttribute('aria-invalid', 'true');
   else input.removeAttribute('aria-invalid');
 }
@@ -54,7 +104,9 @@ async function main() {
   const winOf = (r) => windows.find((w) => w.id === r.window_id);
   const openWindowFor = (type) => windows.find((w) => w.type === type && isWindowOpen(w, today)) || null;
 
-  // ---------- Screen 4: Summary ----------
+  const state = { used: null, dayValue: null, type: null };
+
+  // ---------- Step 4: Confirmation and next steps ----------
   function showSummary(req) {
     const win = winOf(req);
     $('s-number').textContent = requestNumber(req.id);
@@ -62,105 +114,100 @@ async function main() {
     $('s-type').replaceChildren(typeBadge(win.type));
     $('s-days').textContent = `${req.days} ${req.days === 1 ? 'day' : 'days'}`;
     $('s-window').textContent = `${formatDate(win.start_date)} to ${formatDate(win.end_date)}`;
+    const total = req.estimated_total_gross;
+    const hasTotal = Number.isFinite(total);
+    for (const id of ['s-total-label', 's-total', 's-total-note']) $(id).hidden = !hasTotal;
+    if (hasTotal) {
+      const buy = win.type === 'buy';
+      $('s-total-label').textContent = buy ? 'Estimated total cost (Gross)' : 'Estimated total payment (Gross)';
+      $('s-total').textContent = formatMoney(total);
+      $('s-total-note').textContent = buy
+        ? `This estimated cost will be divided over 5 payslips (about ${formatMoney(monthlyDeduction(total))} per payslip).`
+        : 'This estimated payment will be paid to you in your December payslip.';
+    }
     $('s-status').replaceChildren(badge(statusInfo(req, win, today)));
     showScreen('summary');
   }
 
-  // ---------- Screen 1: Onboarding ----------
+  // ---------- Step 1: General, About Flexication Benefit ----------
   $('policy-title').textContent = policy.title;
-  $('policy-intro').replaceChildren(policy.intro + ' ', el('strong', { class: 'emph', text: policy.highlight }));
+  $('policy-intro').replaceChildren(policy.intro, el('strong', { class: 'emph emph-line', text: policy.highlight }));
   $('policy-sections').append(
     ...policy.sections.map((s) =>
       el('section', {}, el('h3', { text: s.heading }), el('ul', {}, ...s.paragraphs.map((p) => (p.startsWith('**') && p.endsWith('**') ? el('li', {}, el('strong', { text: p.slice(2, -2) })) : el('li', { text: p }))))),
     ),
   );
-  $('declaration-text').textContent = policy.declaration;
 
-  const tbody = $('windows-body');
-  for (const w of windows) {
-    const open = isWindowOpen(w, today);
-    tbody.append(
-      el('tr', {},
-        el('td', {}, typeBadge(w.type)),
-        el('td', { text: formatDate(w.start_date) }),
-        el('td', { text: formatDate(w.end_date) }),
-        el('td', {}, el('span', { class: `badge ${open ? 'badge-open' : 'badge-closed'}`, text: open ? 'Open' : w.end_date < today ? 'Ended' : 'Not yet open' })),
-      ),
-    );
-  }
+  const openNow = windows.filter((w) => isWindowOpen(w, today));
+  $('windows-open').textContent = openNow.length
+    ? `Open now: ${openNow.map((w) => `${w.type === 'buy' ? 'Buy' : 'Sell'} until ${formatDate(w.end_date)}`).join(', ')}.`
+    : '';
   $('no-window-note').hidden = windows.some((w) => isWindowOpen(w, today));
 
   $('accept').addEventListener('change', () => {
-    $('to-request').disabled = !$('accept').checked;
+    $('to-options').disabled = !$('accept').checked;
   });
-  $('to-request').addEventListener('click', () => {
-    if ($('accept').checked) showScreen('request');
+  $('to-options').addEventListener('click', () => {
+    if ($('accept').checked) showScreen('options');
   });
 
-  // ---------- Screen 2: Request ----------
-  $('annual-note').textContent = `Annual entitlement: ${annual} days`;
+  // ---------- Step 2: Your options ----------
+  $('annual-note').textContent = `Your annual entitlement: ${annual} days`;
   $('used').setAttribute('aria-describedby', 'annual-note used-error');
   $('ai-notice').textContent = DEMO_NOTICE;
 
-  const state = { used: null, dayValue: null, sim: null, simType: 'buy', manager: '', senior: '', type: null };
-
-  function updateEligibility() {
+  function updateOptions() {
     const raw = $('used').value;
     const v = validateUsedDays(raw, annual);
-    if (raw.trim() === '') {
-      setError('used', '');
-      state.used = null;
-    } else if (!v.ok) {
-      setError('used', v.error);
-      state.used = null;
-    } else {
-      setError('used', '');
-      state.used = v.value;
-    }
-    if (state.used === null) {
-      $('elig-buy').textContent = '-';
-      $('elig-sell').textContent = '-';
-      $('elig-why').textContent = 'Enter the days you used this year to see what you are eligible for.';
-      return;
-    }
-    const e = calcEligibility(annual, state.used);
-    $('elig-buy').textContent = e.maxBuy > 0 ? `1-${e.maxBuy} days` : 'Not eligible';
-    $('elig-sell').textContent = e.maxSell > 0 ? `up to ${e.maxSell} days` : 'Not eligible';
-    $('elig-why').textContent = e.maxSell > 0 ? '' : `Selling: ${whyNotSell(annual, state.used)}`;
-  }
-  $('used').addEventListener('input', updateEligibility);
+    state.used = null;
+    setError('used', raw.trim() === '' || v.ok ? '' : v.error);
+    if (v.ok) state.used = v.value;
 
+    $('options-card').hidden = state.used === null;
+    $('to-request').disabled = true;
+    if (state.used === null) return;
+
+    const e = calcEligibility(annual, state.used);
+    $('elig-buy').textContent = rangeText(e.maxBuy);
+    $('elig-sell').textContent = rangeText(e.maxSell);
+    const canAny = e.maxBuy > 0 || e.maxSell > 0;
+    $('elig-why').textContent = !canAny
+      ? 'You are not eligible to buy or sell with these numbers.'
+      : e.maxSell > 0 ? '' : `Selling: ${whyNotSell(annual, state.used)}`;
+    $('to-request').disabled = !canAny;
+  }
+  $('used').addEventListener('input', updateOptions);
+  $('back-general').addEventListener('click', () => showScreen('onboarding'));
+  $('to-request').addEventListener('click', () => {
+    updateOptions();
+    if ($('to-request').disabled) return;
+    prepareRequest();
+    showScreen('request');
+  });
+
+  // ---------- Optional tool: Vacation Days Cost Simulator ----------
   function readSim() {
     return validateSimulator({ salary: $('salary').value, workPercent: $('workpct').value, taxPercent: $('tax').value });
   }
 
-  function updateSimulator(showEmpty = false) {
+  function updateSimulator() {
     const sim = readSim();
     for (const [field, id] of [['salary', 'salary'], ['workPercent', 'workpct'], ['taxPercent', 'tax']]) {
-      const empty = $(id).value.trim() === '';
-      setError(id, sim.errors[field] && (showEmpty || !empty) ? sim.errors[field] : '');
+      setError(id, sim.errors[field] && $(id).value.trim() !== '' ? sim.errors[field] : '');
     }
-    state.simType = document.querySelector('input[name="simtype"]:checked').value;
-    $('sim-label').textContent =
-      state.simType === 'buy'
-        ? 'Buy - monthly deduction per day over 5 payslips (estimated)'
-        : 'Sell - credit per day in the December payslip (estimated)';
     const base = !sim.errors.salary && !sim.errors.workPercent;
     const { salary, workPercent, taxPercent } = sim.values;
     const gross = base ? dayValueGross(salary, workPercent) : null;
     const net = base && !sim.errors.taxPercent ? dayValueNet(gross, taxPercent) : null;
-    state.sim = sim.ok ? { gross, net } : null;
     state.dayValue = gross === null ? null : { gross, net };
     $('sim-gross').textContent = gross === null ? '-' : formatMoney(gross);
     $('sim-net').textContent = net === null ? '-' : formatMoney(net);
-    $('sim-extra').textContent =
-      gross === null ? '-' : formatMoney(state.simType === 'buy' ? monthlyDeduction(gross) : gross);
+    $('sim-extra').textContent = gross === null ? '-' : formatMoney(monthlyDeduction(gross));
   }
-  for (const id of ['salary', 'workpct', 'tax']) $(id).addEventListener('input', () => updateSimulator());
-  $('tax').addEventListener('change', () => updateSimulator());
-  for (const r of document.querySelectorAll('input[name="simtype"]')) r.addEventListener('change', () => updateSimulator());
+  for (const id of ['salary', 'workpct', 'tax']) $(id).addEventListener('input', updateSimulator);
+  $('tax').addEventListener('change', updateSimulator);
 
-  // AI interview (pre-written replies)
+  // ---------- Optional tool: AI interview (pre-written replies) ----------
   const chat = $('chat');
   const bubble = (kind, text) => {
     chat.append(el('div', { class: `bubble ${kind}`, text }));
@@ -188,41 +235,10 @@ async function main() {
     if (said !== null && state.used !== null && said !== state.used) {
       bubble('sys', `You wrote ${said} days used, but the field says ${state.used}. The field is used.`);
     }
-    if (result.data.uncertain) bubble('sys', 'The assistant is not certain. Please check the policy on the first screen.');
+    if (result.data.uncertain) bubble('sys', 'The assistant is not certain. Please check the policy on the first step.');
   });
 
-  $('to-confirm').addEventListener('click', () => {
-    updateEligibility();
-    const problems = [];
-    const rawUsed = $('used').value.trim();
-    if (state.used === null) {
-      if (rawUsed === '') setError('used', 'Enter the number of vacation days you used this year.');
-      problems.push('used');
-    }
-    const mgr = $('mgr').value.trim().toLowerCase();
-    const senior = $('senior').value.trim().toLowerCase();
-    if (!EMAIL_RE.test(mgr)) {
-      setError('mgr', 'Enter your approving manager\'s email address.');
-      problems.push('mgr');
-    } else setError('mgr', '');
-    if (senior && !EMAIL_RE.test(senior)) {
-      setError('senior', 'Enter a valid email address, or leave this empty.');
-      problems.push('senior');
-    } else setError('senior', '');
-
-    if (problems.length) {
-      showMessage($('msg-request'), 'Please fix the fields marked in red before continuing.', 'error');
-      $(problems[0]).focus();
-      return;
-    }
-    showMessage($('msg-request'), '');
-    state.manager = mgr;
-    state.senior = senior || null;
-    prepareConfirm();
-    showScreen('confirm');
-  });
-
-  // ---------- Screen 3: Confirm and submit ----------
+  // ---------- Step 3: Your Buy or Sell Request ----------
   function availability(type) {
     const e = calcEligibility(annual, state.used);
     const max = type === 'buy' ? e.maxBuy : e.maxSell;
@@ -230,28 +246,36 @@ async function main() {
     if (max <= 0) {
       return { ok: false, max, reason: type === 'buy' ? 'Not eligible to buy.' : whyNotSell(annual, state.used) || 'Not eligible to sell.' };
     }
-    if (!win) {
-      return { ok: false, max, reason: `No ${type} window is open right now.` };
-    }
+    if (!win) return { ok: false, max, reason: `No ${type} window is open right now.` };
     return { ok: true, max, win, reason: `Window open until ${formatDate(win.end_date)}.` };
   }
 
-  function prepareConfirm() {
-    state.type = null;
+  // The list of days depends on the choice: 1 up to the maximum for Buy or for Sell. No typing needed.
+  function fillDays(max) {
+    $('days').replaceChildren(
+      el('option', { value: '', text: 'Select number of days' }),
+      ...Array.from({ length: max }, (_, i) => el('option', { value: String(i + 1), text: `${i + 1} ${i === 0 ? 'day' : 'days'}` })),
+    );
     $('days').value = '';
+  }
+
+  // One decision at a time: choose Buy or Sell, then the number of days, then approval and submit.
+  function prepareRequest() {
+    state.type = null;
+    fillDays(0);
     $('declare').checked = false;
     showMessage($('msg-confirm'), '');
     for (const type of ['buy', 'sell']) {
       const a = availability(type);
-      $(`${type}-range`).textContent = a.max > 0 ? (type === 'buy' ? `1-${a.max} days` : `up to ${a.max} days`) : 'Not eligible';
+      $(`${type}-range`).textContent = rangeText(a.max);
       $(`pick-${type}`).disabled = !a.ok;
       $(`${type}-note`).textContent = a.reason;
       $(`choice-${type}`).dataset.selected = 'false';
       $(`pick-${type}`).setAttribute('aria-pressed', 'false');
-      $(`pick-${type}`).textContent = type === 'buy' ? 'Buy' : 'Sell';
+      $(`pick-${type}`).replaceChildren(type === 'buy' ? 'Buy' : 'Sell');
       $(`change-${type}`).hidden = true;
     }
-    refreshConfirm();
+    refreshRequest();
   }
 
   // Buy and Sell are mutually exclusive: choosing one locks the other until "Change choice".
@@ -262,20 +286,20 @@ async function main() {
     const label = type === 'buy' ? 'Buy' : 'Sell';
     $(`choice-${type}`).dataset.selected = 'true';
     $(`pick-${type}`).setAttribute('aria-pressed', 'true');
-    $(`pick-${type}`).textContent = `${label} selected`;
+    $(`pick-${type}`).replaceChildren(icon('check'), label);
     $(`change-${type}`).hidden = false;
     $(`choice-${other}`).dataset.selected = 'false';
     $(`pick-${other}`).disabled = true;
     $(`${other}-note`).textContent = `Not available while ${label} is selected.`;
-    $('days').value = '';
-    $('days').disabled = false;
+    fillDays(availability(type).max);
+    refreshRequest();
     $('days').focus();
-    refreshConfirm();
   }
   $('pick-buy').addEventListener('click', () => pick('buy'));
   $('pick-sell').addEventListener('click', () => pick('sell'));
-  $('change-buy').addEventListener('click', prepareConfirm);
-  $('change-sell').addEventListener('click', prepareConfirm);
+  $('change-buy').addEventListener('click', prepareRequest);
+  $('change-sell').addEventListener('click', prepareRequest);
+  $('back-options').addEventListener('click', () => showScreen('options'));
 
   function chosenDays() {
     if (!state.type) return { ok: false };
@@ -288,42 +312,53 @@ async function main() {
     return { ok: true, value: Number(raw), max: a.max };
   }
 
-  function refreshConfirm() {
+  const managerOk = () => EMAIL_RE.test($('mgr').value.trim().toLowerCase());
+  const seniorOk = () => $('senior').value.trim() === '' || EMAIL_RE.test($('senior').value.trim().toLowerCase());
+
+  // Shows only what the user needs next, and says what is still missing before Submit.
+  function refreshRequest() {
     const type = state.type;
-    $('days').disabled = !type;
-    const maxDays = type ? availability(type).max : 0;
-    const current = /^\d+$/.test($('days').value.trim()) ? Number($('days').value.trim()) : 0;
-    $('days-minus').disabled = !type || current <= 1;
-    $('days-plus').disabled = !type || current >= maxDays;
-    $('days-hint').textContent = type ? `You can choose 1 to ${availability(type).max} days.` : 'Choose Buy or Sell first.';
+    $('days-card').hidden = !type;
     const d = chosenDays();
     setError('days', d.error || '');
-    $('submit').disabled = !(d.ok && $('declare').checked);
+    const wasHidden = $('approval-card').hidden;
+    $('approval-card').hidden = !d.ok;
+    $('submit-card').hidden = !d.ok;
+    // The next decision appears below: bring it into view so the user never has to look for it.
+    if (d.ok && wasHidden) $('approval-card').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    const missing = [];
+    if (!managerOk()) missing.push('enter your approving manager');
+    if (!seniorOk()) missing.push('fix the additional manager email');
+    if (!$('declare').checked) missing.push('confirm that the details are correct');
+    $('submit-hint').textContent = d.ok && missing.length ? `To submit: ${missing.join(', ')}.` : '';
+    $('submit').disabled = !(d.ok && missing.length === 0);
   }
-  $('days').addEventListener('input', refreshConfirm);
-  function stepDays(delta) {
-    if (!state.type) return;
-    const max = availability(state.type).max;
-    const raw = $('days').value.trim();
-    const current = /^\d+$/.test(raw) ? Number(raw) : 0;
-    $('days').value = String(Math.min(max, Math.max(1, current + delta)));
-    refreshConfirm();
-  }
-  $('days-minus').addEventListener('click', () => stepDays(-1));
-  $('days-plus').addEventListener('click', () => stepDays(1));
-  $('declare').addEventListener('change', refreshConfirm);
-  $('back-request').addEventListener('click', () => showScreen('request'));
+  $('days').addEventListener('change', refreshRequest);
+
+  $('mgr').addEventListener('input', () => {
+    setError('mgr', $('mgr').value.trim() === '' || managerOk() ? '' : 'Enter a valid email address.');
+    refreshRequest();
+  });
+  $('mgr').addEventListener('blur', () => {
+    setError('mgr', managerOk() ? '' : 'Enter your approving manager\'s email address. This field is required.');
+  });
+  $('senior').addEventListener('input', () => {
+    setError('senior', seniorOk() ? '' : 'Enter a valid email address, or leave this empty.');
+    refreshRequest();
+  });
+  $('declare').addEventListener('change', refreshRequest);
 
   $('submit').addEventListener('click', async () => {
     const d = chosenDays();
-    if (!d.ok || !$('declare').checked) return;
-    const type = state.type;
-    const a = availability(type);
+    if (!d.ok || !managerOk() || !seniorOk() || !$('declare').checked) return;
+    const a = availability(state.type);
     if (!a.ok) {
       showMessage($('msg-confirm'), a.reason, 'error');
       return;
     }
     $('submit').disabled = true;
+    const senior = $('senior').value.trim().toLowerCase();
     const { error } = await sb.from('requests').insert({
       window_id: a.win.id,
       request_year: a.win.window_year,
@@ -332,9 +367,10 @@ async function main() {
       annual_days: annual,
       used_days: state.used,
       days: d.value,
-      manager_email: state.manager,
-      senior_manager_email: state.senior,
+      manager_email: $('mgr').value.trim().toLowerCase(),
+      senior_manager_email: senior || null,
       declaration_accepted: true,
+      estimated_total_gross: state.dayValue ? totalEstimate(d.value, state.dayValue.gross) : null,
     });
     if (error) {
       showMessage($('msg-confirm'), error.message, 'error');
@@ -347,10 +383,15 @@ async function main() {
     showSummary(counted || requests[0]);
   });
 
+  $('fab-sim').addEventListener('click', () => togglePanel('sim'));
+  $('fab-ai').addEventListener('click', () => togglePanel('ai'));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closePanels();
+  });
+
   // ---------- Start ----------
-  updateEligibility();
+  updateOptions();
   updateSimulator();
-  $('app-ready')?.remove();
   const counted = requests.find((r) => isCounted(r, winOf(r), today));
   if (counted) {
     showSummary(counted);

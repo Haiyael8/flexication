@@ -3,7 +3,7 @@
 import { calcEligibility } from '../lib/eligibility.js';
 import { formatMoney } from '../lib/pricing.js';
 
-export const DEMO_NOTICE = 'Demo mode: replies are pre-written, no real AI is called.';
+export const DEMO_NOTICE = 'Demo mode: replies are pre-written, no real AI.';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (reply, intent = 'unknown', uncertain = false, used = null) => ({
