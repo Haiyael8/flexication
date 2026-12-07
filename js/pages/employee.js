@@ -453,7 +453,7 @@ async function main() {
     const last = requests[0];
     if (last && last.status === 'rejected') {
       const banner = $('rejected-banner');
-      banner.textContent = `Your previous request ${requestNumber(last.id)} was rejected. You can submit a new request this year.`;
+      banner.textContent = `Your previous request ${requestNumber(last.id)} was rejected. You can submit a new request this year.${last.manager_comment ? ` Manager's comments: ${last.manager_comment}` : ''}`;
       banner.hidden = false;
     }
     showScreen('onboarding');

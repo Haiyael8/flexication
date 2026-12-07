@@ -2,7 +2,7 @@
 // so the demo always has an open window.
 import { addDays } from '../lib/rules.js';
 
-export const DEMO_VERSION = 2;
+export const DEMO_VERSION = 3;
 
 export function buildSeed(today) {
   const employees = [
@@ -40,6 +40,7 @@ export function buildSeed(today) {
       days,
       manager_email: 'david.levy@flexication.test',
       senior_manager_email: null,
+      manager_comment: null,
       declaration_accepted: true,
       status,
       decided_at: status === 'pending' ? null : new Date().toISOString(),
@@ -54,6 +55,10 @@ export function buildSeed(today) {
     // Pending in an ended window ("No decision"): does not count, and the manager cannot decide it.
     req(103, 'omer.katz@flexication.test', 'Omer Katz', 21, 6, 2, 'pending', 2),
   ];
+
+  // Demo extras: Maya named an additional approving manager; Noa's rejection has a comment.
+  requests[0].senior_manager_email = 'ronit.mizrahi@flexication.test';
+  requests[1].manager_comment = 'Please resubmit with fewer days: the team is short-staffed in this period.';
 
   return { version: DEMO_VERSION, seededOn: today, employees, windows, requests };
 }

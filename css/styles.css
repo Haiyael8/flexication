@@ -575,3 +575,8 @@ table.slip tr.hl th, table.slip tr.hl td { background: #FEF3C7; color: #78350F; 
 
 .help-dialog { width: min(820px, 94vw); }
 .slip-img { display: block; width: 100%; height: auto; border: 1px solid var(--light-gray); border-radius: 8px; }
+
+.reject-row[hidden] { display: none; }
+.reject-box { display: grid; gap: 8px; max-width: 640px; padding: 8px 0; }
+.reject-box textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--navy); border-radius: 8px; resize: vertical; }
+.decision .btn { min-width: 120px; text-align: center; }

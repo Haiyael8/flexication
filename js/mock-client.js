@@ -281,7 +281,7 @@ class Query {
 
   updateRequests(db, user, today) {
     if (this.table !== 'requests') return err('Not supported in the demo.');
-    const allowed = Object.keys(this.payload).every((k) => ['status', 'decided_at'].includes(k));
+    const allowed = Object.keys(this.payload).every((k) => ['status', 'decided_at', 'manager_comment'].includes(k));
     if (!allowed) return err('Only the status can be changed.');
     let rows = db.requests.filter((r) => canRead('requests', r, user));
     for (const [c, v] of this.filters) rows = rows.filter((r) => r[c] === v);
