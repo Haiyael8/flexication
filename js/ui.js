@@ -70,3 +70,11 @@ export function initials(name) {
 export function avatar(name) {
   return el('span', { class: 'avatar', 'aria-hidden': 'true', text: initials(name) });
 }
+
+// Date and time in Israel, e.g. "07 Dec 2026, 14:05".
+export function formatDateTime(isoTimestamp) {
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(isoTimestamp));
+  return `${formatTimestamp(isoTimestamp)}, ${time}`;
+}

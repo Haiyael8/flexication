@@ -1,8 +1,8 @@
 import { initProtectedPage } from '../auth.js';
 import { sb } from '../data-source.js';
-import { parseCsvFile, validateEmployeeRows, buildPayrollCsv, downloadCsv } from '../csv.js';
-import { todayIsrael, isWindowOpen, statusInfo, requestNumber } from '../../lib/rules.js';
-import { el, showMessage, formatDate, badge, typeBadge } from '../ui.js';
+import { parseCsvFile, checkCsvFile, validateEmployeeRows, buildPayrollCsv, downloadCsv } from '../csv.js';
+import { todayIsrael, isWindowOpen, statusInfo, requestNumber, windowProblem } from '../../lib/rules.js';
+import { el, showMessage, formatDate, formatDateTime, badge, typeBadge } from '../ui.js';
 
 const ctx = await initProtectedPage('hr');
 if (ctx) {
@@ -11,6 +11,19 @@ if (ctx) {
   $('content').hidden = false;
 
   const cell = (text, cls) => el('td', { class: cls, text });
+  let allWindows = [];
+
+  // Database errors in plain words (codes from Postgres, constraint names from sql/01_schema.sql).
+  function friendlyError(error) {
+    const m = error.message || '';
+    if (error.code === '23P01' || m.includes('windows_no_overlap'))
+      return 'This window overlaps another window of the same type. Choose other dates.';
+    if (m.includes('windows_same_year')) return 'A window must start and end in the same calendar year.';
+    if (m.includes('employees_annual_days_max')) return 'Annual days must be from 0 to 60.';
+    if (error.code === '42501' || m.includes('row-level security'))
+      return 'You do not have permission for this change. HR cannot remove their own HR role.';
+    return `The change was not saved: ${m}`;
+  }
   const windowStatus = (w) => {
     const open = isWindowOpen(w, today);
     return el('span', {
@@ -25,7 +38,8 @@ if (ctx) {
       sb.from('employees').select('*').order('email'),
       sb.from('requests').select('*, windows(type, start_date, end_date)').order('created_at', { ascending: false }),
     ]);
-    renderWindows(w.data || []);
+    allWindows = w.data || [];
+    renderWindows(allWindows);
     renderEmployees(e.data || []);
     renderRequests(r.data || []);
     renderReportOptions(w.data || [], r.data || []);
@@ -48,7 +62,10 @@ if (ctx) {
     const body = $('employees-body');
     body.textContent = '';
     for (const r of rows) {
-      body.append(el('tr', {}, cell(r.email), cell(r.full_name), cell(r.role === 'hr' ? 'HR' : r.role), cell(r.annual_days, 'num')));
+      body.append(el('tr', {},
+        cell(r.email), cell(r.full_name), cell(r.role === 'hr' ? 'HR' : r.role), cell(r.annual_days, 'num'),
+        cell(r.updated_at ? formatDateTime(r.updated_at) : ''),
+      ));
     }
   }
 
@@ -75,17 +92,15 @@ if (ctx) {
     const end = $('w-end').value;
     const errorEl = $('w-error');
     errorEl.textContent = '';
-    if (!start || !end) {
-      errorEl.textContent = 'Choose a start date and an end date.';
-      return;
-    }
-    if (end < start) {
-      errorEl.textContent = 'The end date cannot be before the start date.';
+    showMessage($('msg-window'), '');
+    const problem = windowProblem({ type, start_date: start, end_date: end }, allWindows, formatDate);
+    if (problem) {
+      errorEl.textContent = problem;
       return;
     }
     const { error } = await sb.from('windows').insert({ type, start_date: start, end_date: end });
     if (error) {
-      showMessage($('msg-window'), error.message, 'error');
+      showMessage($('msg-window'), friendlyError(error), 'error');
       return;
     }
     showMessage($('msg-window'), `A ${type} window was opened from ${formatDate(start)} to ${formatDate(end)}.`, 'ok');
@@ -102,6 +117,11 @@ if (ctx) {
     showMessage($('msg-csv'), '');
     pendingRows = [];
     if (!file) return;
+    const fileProblem = checkCsvFile(file);
+    if (fileProblem) {
+      showMessage($('msg-csv'), fileProblem, 'error');
+      return;
+    }
     let parsed;
     try {
       parsed = await parseCsvFile(file);
@@ -109,7 +129,7 @@ if (ctx) {
       showMessage($('msg-csv'), 'The file could not be read as CSV.', 'error');
       return;
     }
-    const result = validateEmployeeRows(parsed.data, parsed.meta.fields || []);
+    const result = validateEmployeeRows(parsed.data, parsed.meta.fields || [], { currentEmail: ctx.profile.email });
     if (result.fatal) {
       showMessage($('msg-csv'), result.fatal, 'error');
       return;
@@ -127,7 +147,7 @@ if (ctx) {
   async function confirmLoad() {
     const { error } = await sb.from('employees').upsert(pendingRows, { onConflict: 'email' });
     if (error) {
-      showMessage($('msg-csv'), error.message, 'error');
+      showMessage($('msg-csv'), `${friendlyError(error)} No rows were loaded.`, 'error');
       return;
     }
     showMessage($('msg-csv'), `${pendingRows.length} employees were loaded (existing ones updated, none removed).`, 'ok');

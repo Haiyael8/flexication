@@ -7,7 +7,8 @@ create table public.employees (
   full_name    text not null,
   role         text not null default 'employee' check (role in ('employee', 'manager', 'hr')),
   annual_days  integer not null check (annual_days >= 0),
-  updated_at   timestamptz not null default now()
+  updated_at   timestamptz not null default now(),
+  constraint employees_annual_days_max check (annual_days <= 60)
 );
 
 create table public.windows (
@@ -17,8 +18,15 @@ create table public.windows (
   end_date     date not null,
   window_year  integer generated always as (extract(year from start_date)::integer) stored,
   created_at   timestamptz not null default now(),
-  check (end_date >= start_date)
+  check (end_date >= start_date),
+  constraint windows_same_year check (extract(year from start_date) = extract(year from end_date))
 );
+
+-- No overlap between two windows of the same type.
+create extension if not exists btree_gist with schema extensions;
+alter table public.windows
+  add constraint windows_no_overlap
+  exclude using gist (type with =, daterange(start_date, end_date, '[]') with &&);
 
 create table public.requests (
   id                   bigint generated always as identity primary key,
@@ -45,18 +53,23 @@ create index requests_employee_idx on public.requests (employee_email, request_y
 create index requests_window_idx   on public.requests (window_id);
 
 -- ===== Helper functions for permissions =====
+-- They live in schema `private`, which the Data API does not expose (no /rpc access).
 -- security definer avoids "infinite recursion" when a policy reads the table it protects.
-create function public.my_role() returns text
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create function private.my_role() returns text
 language sql stable security definer set search_path = ''
 as $$ select role from public.employees where email = lower(auth.jwt() ->> 'email') $$;
 
-revoke execute on function public.my_role() from public, anon;
-grant execute on function public.my_role() to authenticated;
+revoke execute on function private.my_role() from public, anon;
+grant execute on function private.my_role() to authenticated;
 
 -- Does the employee already have a request that counts this year:
 -- approved, or pending in a window that has not ended yet.
 -- Rejected requests, and pending ones in an ended window, do not count.
-create function public.has_counted_request(p_email text, p_year integer) returns boolean
+create function private.has_counted_request(p_email text, p_year integer) returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select exists (
@@ -70,8 +83,17 @@ as $$
   )
 $$;
 
-revoke execute on function public.has_counted_request(text, integer) from public, anon;
-grant execute on function public.has_counted_request(text, integer) to authenticated;
+revoke execute on function private.has_counted_request(text, integer) from public, anon;
+grant execute on function private.has_counted_request(text, integer) to authenticated;
+
+-- Keeps employees.updated_at current on every update (CSV reload).
+create function private.touch_updated_at() returns trigger
+language plpgsql set search_path = ''
+as $$ begin new.updated_at := now(); return new; end $$;
+revoke execute on function private.touch_updated_at() from public, anon, authenticated;
+
+create trigger employees_touch_updated_at before update on public.employees
+  for each row execute function private.touch_updated_at();
 
 -- ===== Table grants =====
 alter table public.employees enable row level security;
@@ -88,33 +110,40 @@ grant update (status, decided_at, manager_comment) on public.requests to authent
 
 -- employees
 create policy employees_select on public.employees for select to authenticated
-  using (email = lower((select auth.jwt() ->> 'email')) or (select public.my_role()) = 'hr');
+  using (email = lower((select auth.jwt() ->> 'email')) or (select private.my_role()) = 'hr');
 create policy employees_insert on public.employees for insert to authenticated
-  with check ((select public.my_role()) = 'hr');
+  with check ((select private.my_role()) = 'hr');
+-- HR cannot remove their own HR role (prevents a lock-out).
 create policy employees_update on public.employees for update to authenticated
-  using ((select public.my_role()) = 'hr') with check ((select public.my_role()) = 'hr');
+  using ((select private.my_role()) = 'hr')
+  with check (
+    (select private.my_role()) = 'hr'
+    and (email <> lower((select auth.jwt() ->> 'email')) or role = 'hr')
+  );
 
 -- windows
-create policy windows_select on public.windows for select to authenticated using (true);
+-- Only users with a row in employees can read windows.
+create policy windows_select on public.windows for select to authenticated
+  using ((select private.my_role()) is not null);
 create policy windows_insert on public.windows for insert to authenticated
-  with check ((select public.my_role()) = 'hr');
+  with check ((select private.my_role()) = 'hr');
 create policy windows_update on public.windows for update to authenticated
-  using ((select public.my_role()) = 'hr') with check ((select public.my_role()) = 'hr');
+  using ((select private.my_role()) = 'hr') with check ((select private.my_role()) = 'hr');
 create policy windows_delete on public.windows for delete to authenticated
-  using ((select public.my_role()) = 'hr');
+  using ((select private.my_role()) = 'hr');
 
 -- requests: read
 create policy requests_select on public.requests for select to authenticated
   using (
     employee_email = lower((select auth.jwt() ->> 'email'))
-    or (manager_email = lower((select auth.jwt() ->> 'email')) and (select public.my_role()) = 'manager')
-    or (select public.my_role()) = 'hr'
+    or (manager_email = lower((select auth.jwt() ->> 'email')) and (select private.my_role()) = 'manager')
+    or (select private.my_role()) = 'hr'
   );
 
 -- requests: submit by an employee
 create policy requests_insert on public.requests for insert to authenticated
   with check (
-    (select public.my_role()) = 'employee'
+    (select private.my_role()) = 'employee'
     and employee_email = lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and decided_at is null
@@ -131,13 +160,13 @@ create policy requests_insert on public.requests for insert to authenticated
         and w.window_year = requests.request_year
         and (now() at time zone 'Asia/Jerusalem')::date between w.start_date and w.end_date
     )
-    and not public.has_counted_request(requests.employee_email, requests.request_year)
+    and not private.has_counted_request(requests.employee_email, requests.request_year)
   );
 
 -- requests: manager decision (pending only, and only until the window's end date)
 create policy requests_update_manager on public.requests for update to authenticated
   using (
-    (select public.my_role()) = 'manager'
+    (select private.my_role()) = 'manager'
     and manager_email = lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and exists (
@@ -150,5 +179,5 @@ create policy requests_update_manager on public.requests for update to authentic
 
 -- requests: status change by HR
 create policy requests_update_hr on public.requests for update to authenticated
-  using ((select public.my_role()) = 'hr')
-  with check ((select public.my_role()) = 'hr');
+  using ((select private.my_role()) = 'hr')
+  with check ((select private.my_role()) = 'hr');

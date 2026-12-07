@@ -4,6 +4,16 @@ import { requestNumber } from '../lib/rules.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ROLES = ['employee', 'manager', 'hr'];
 export const EMPLOYEE_COLUMNS = ['email', 'full_name', 'role', 'annual_days'];
+export const MAX_ANNUAL_DAYS = 60; // same limit as the employees_annual_days_max constraint
+export const MAX_FILE_BYTES = 1024 * 1024;
+
+// Returns an error message for a file that should not be read, or null.
+export function checkCsvFile(file) {
+  if (!/\.csv$/i.test(file.name)) return 'Choose a .csv file.';
+  if (file.size === 0) return 'The file is empty.';
+  if (file.size > MAX_FILE_BYTES) return 'The file is larger than 1 MB.';
+  return null;
+}
 
 export function parseCsvFile(file) {
   return new Promise((resolve, reject) => {
@@ -19,13 +29,16 @@ export function parseCsvFile(file) {
 }
 
 // Checks every row. Returns { valid: [...], rejected: [{ line, email, reason }] }.
-export function validateEmployeeRows(rows, headers) {
+// currentEmail: the signed-in HR user. A row that removes their own HR role is rejected,
+// so HR cannot lock themselves out (the database blocks it too).
+export function validateEmployeeRows(rows, headers, { currentEmail = '' } = {}) {
   const missing = EMPLOYEE_COLUMNS.filter((c) => !headers.includes(c));
   if (missing.length) return { fatal: `Missing columns: ${missing.join(', ')}.`, valid: [], rejected: [] };
 
   const valid = [];
   const rejected = [];
   const seen = new Set();
+  if (!rows.length) return { fatal: 'The file has no employee rows.', valid: [], rejected: [] };
   rows.forEach((r, i) => {
     const line = i + 2; // line 1 is the header
     const email = String(r.email || '').trim().toLowerCase();
@@ -37,7 +50,10 @@ export function validateEmployeeRows(rows, headers) {
     else if (seen.has(email)) reason = 'Duplicate email in the file.';
     else if (!name) reason = 'Missing full name.';
     else if (!ROLES.includes(role)) reason = 'Role must be employee, manager or hr.';
-    else if (!/^\d+$/.test(daysText)) reason = 'Annual days must be a whole number, zero or higher.';
+    else if (!/^\d+$/.test(daysText) || Number(daysText) > MAX_ANNUAL_DAYS)
+      reason = `Annual days must be a whole number from 0 to ${MAX_ANNUAL_DAYS}.`;
+    else if (currentEmail && email === currentEmail.toLowerCase() && role !== 'hr')
+      reason = 'You cannot remove your own HR role.';
     if (reason) {
       rejected.push({ line, email, reason });
       return;

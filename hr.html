@@ -50,12 +50,12 @@
         <h2 id="h-employees">Employees</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th scope="col">Email</th><th scope="col">Full name</th><th scope="col">Role</th><th scope="col" class="num">Annual days</th></tr></thead>
+            <thead><tr><th scope="col">Email</th><th scope="col">Full name</th><th scope="col">Role</th><th scope="col" class="num">Annual days</th><th scope="col">Last updated</th></tr></thead>
             <tbody id="employees-body"></tbody>
           </table>
         </div>
         <h3 style="margin-top:24px">Load employees from a CSV file</h3>
-        <p class="small">UTF-8 file with the header <code>email,full_name,role,annual_days</code>. Existing employees (same email) are updated. Employees missing from the file are kept.
+        <p class="small">UTF-8 file with the header <code>email,full_name,role,annual_days</code>. Annual days: a whole number from 0 to 60. Existing employees (same email) are updated. Employees missing from the file are kept. You can check the file before anything is saved.
           Try <a href="data/sample-employees.csv" download>sample-employees.csv</a> or <a href="data/sample-employees-with-errors.csv" download>sample-employees-with-errors.csv</a>.</p>
         <div class="field">
           <label for="csv-file">CSV file</label>

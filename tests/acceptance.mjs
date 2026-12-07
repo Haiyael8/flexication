@@ -1,7 +1,9 @@
 // Run: node tests/acceptance.mjs
 import { calcEligibility, validateUsedDays, rangeText } from '../lib/eligibility.js';
 import { dayValueGross, totalEstimate, monthlyDeduction, dayValueNet, validateSimulator } from '../lib/pricing.js';
-import { isCounted, isWindowOpen, statusInfo, requestNumber } from '../lib/rules.js';
+import { isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem } from '../lib/rules.js';
+import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS } from '../js/csv.js';
+import { readFileSync } from 'node:fs';
 
 let failed = 0;
 function check(name, actual, expected) {
@@ -50,6 +52,43 @@ check('rejected does not count', isCounted({ status: 'rejected' }, open, today),
 check('pending in ended window does not count', isCounted({ status: 'pending' }, ended, today), false);
 check('no decision label', statusInfo({ status: 'pending' }, ended, today).label, 'No decision');
 check('request number', requestNumber(123), 'FLX-000123');
+
+// Milestone 2: windows.
+const wins = [{ type: 'buy', start_date: '2026-12-04', end_date: '2026-12-31' }];
+check('window ok', windowProblem({ type: 'sell', start_date: '2026-12-10', end_date: '2026-12-20' }, wins), null);
+check('window missing date', windowProblem({ type: 'buy', start_date: '', end_date: '2026-12-20' }, wins), 'Choose a start date and an end date.');
+check('window end before start', windowProblem({ type: 'buy', start_date: '2027-02-10', end_date: '2027-02-01' }, wins), 'The end date cannot be before the start date.');
+check('window crosses a year', windowProblem({ type: 'buy', start_date: '2027-12-20', end_date: '2028-01-05' }, wins), 'A window must start and end in the same calendar year.');
+check('same type overlap is blocked', windowProblem({ type: 'buy', start_date: '2026-12-31', end_date: '2026-12-31' }, wins) !== null, true);
+check('next day after a window is fine', windowProblem({ type: 'buy', start_date: '2027-01-01', end_date: '2027-01-10' }, wins), null);
+
+// Milestone 2: employees CSV (a tiny CSV reader is enough for the sample files).
+function readCsv(path) {
+  const [head, ...lines] = readFileSync(new URL(path, import.meta.url), 'utf8').trim().split(/\r?\n/);
+  const headers = head.split(',');
+  return { headers, rows: lines.map((l) => Object.fromEntries(l.split(',').map((v, i) => [headers[i], v]))) };
+}
+const good = readCsv('../data/sample-employees.csv');
+const goodResult = validateEmployeeRows(good.rows, good.headers);
+check('sample file: all rows valid', [goodResult.valid.length, goodResult.rejected.length], [good.rows.length, 0]);
+check('sample file: at least 5 rows', good.rows.length >= 5, true);
+const bad = readCsv('../data/sample-employees-with-errors.csv');
+const badResult = validateEmployeeRows(bad.rows, bad.headers);
+check('errors file: valid rows', badResult.valid.map((r) => r.email), ['yael.avraham@flexication.test', 'omer.katz@flexication.test', 'gil.dahan@flexication.test']);
+check('errors file: rejected lines', badResult.rejected.map((r) => r.line), [3, 4, 6]);
+check('missing column is fatal', validateEmployeeRows([], ['email', 'full_name']).fatal, 'Missing columns: role, annual_days.');
+check('empty file is fatal', validateEmployeeRows([], EMPLOYEE_COLUMNS).fatal, 'The file has no employee rows.');
+const row = (o) => ({ email: 'a@b.co', full_name: 'A B', role: 'employee', annual_days: '20', ...o });
+check('annual days 60 ok', validateEmployeeRows([row({ annual_days: '60' })], EMPLOYEE_COLUMNS).valid.length, 1);
+check('annual days 61 rejected', validateEmployeeRows([row({ annual_days: '61' })], EMPLOYEE_COLUMNS).rejected.length, 1);
+check('email and role are trimmed and lower-cased', validateEmployeeRows([row({ email: ' A@B.CO ', role: ' Manager ' })], EMPLOYEE_COLUMNS).valid[0],
+  { email: 'a@b.co', full_name: 'A B', role: 'manager', annual_days: 20 });
+const hrEmail = 'dana.hr@flexication.test';
+check('HR cannot remove own HR role', validateEmployeeRows([row({ email: hrEmail, role: 'employee' })], EMPLOYEE_COLUMNS, { currentEmail: hrEmail }).rejected[0]?.reason, 'You cannot remove your own HR role.');
+check('HR may keep own HR role', validateEmployeeRows([row({ email: hrEmail, role: 'hr' })], EMPLOYEE_COLUMNS, { currentEmail: hrEmail }).valid.length, 1);
+check('file too large', checkCsvFile({ name: 'a.csv', size: 2 * 1024 * 1024 }), 'The file is larger than 1 MB.');
+check('not a csv file', checkCsvFile({ name: 'a.xlsx', size: 100 }), 'Choose a .csv file.');
+check('csv file ok', checkCsvFile({ name: 'a.CSV', size: 100 }), null);
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);

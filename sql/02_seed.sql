@@ -21,9 +21,13 @@ on conflict (email) do update
 
 -- Window 1: an open buy window (dates relative to today, Israel time).
 -- Window 2: a buy window that already ended.
-insert into public.windows (type, start_date, end_date) values
-  ('buy', (now() at time zone 'Asia/Jerusalem')::date - 3,  (now() at time zone 'Asia/Jerusalem')::date + 30),
-  ('buy', (now() at time zone 'Asia/Jerusalem')::date - 60, (now() at time zone 'Asia/Jerusalem')::date - 30);
+-- Each window stays inside one calendar year (constraint windows_same_year).
+with d as (select (now() at time zone 'Asia/Jerusalem')::date as today)
+insert into public.windows (type, start_date, end_date)
+select 'buy', greatest(today - 3, date_trunc('year', today)::date),
+              least(today + 30, (date_trunc('year', today) + interval '1 year - 1 day')::date) from d
+union all
+select 'buy', greatest(today - 60, date_trunc('year', today - 30)::date), today - 30 from d;
 
 -- Sample requests, all addressed to David Levy:
 --   Maya: pending in the open window    (counts toward once-a-year)
