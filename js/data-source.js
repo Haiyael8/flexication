@@ -1,4 +1,3 @@
 // The one switch between the demo data and the real backend.
-// Prototype: in-browser demo data. For the real backend, replace this line with:
-//   export { sb } from './supabase-client.js';
-export { sb } from './mock-client.js';
+// Back to the in-browser demo: export { sb } from './mock-client.js'; (login.js is Supabase-only)
+export { sb } from './supabase-client.js';

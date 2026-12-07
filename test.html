@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1024">
+  <title>Flexication - Connection test</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="app-header" id="app-header"><a class="brand" href="index.html">Flexication</a></header>
+  <main>
+    <div id="status" class="message" role="status" aria-live="polite"></div>
+    <section class="card" id="content" hidden>
+      <h1>Connection test</h1>
+      <p id="signed-in"></p>
+      <h2>AI function</h2>
+      <p class="small">Sends a fixed demo input (no personal data) through <code>/api/ask</code> to Gemini.</p>
+      <div class="actions">
+        <button class="btn" id="call-with" type="button">Call /api/ask with my token</button>
+        <button class="btn btn-outline" id="call-without" type="button">Call /api/ask without a token</button>
+      </div>
+      <h2>Database access</h2>
+      <p class="small">Reads <code>employees</code> as a signed-out visitor. Expected: no rows and a "permission denied" error.</p>
+      <div class="actions">
+        <button class="btn btn-outline" id="read-anon" type="button">Read employees without signing in</button>
+      </div>
+      <h2>Result</h2>
+      <pre id="result" aria-live="polite">Nothing yet.</pre>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script type="module" src="js/pages/test.js"></script>
+</body>
+</html>

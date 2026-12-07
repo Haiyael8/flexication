@@ -1,0 +1,154 @@
+-- Flexication: schema, helper functions, permissions (RLS).
+-- Run once in the Supabase SQL Editor. Source: spec/ARCHITECTURE.md section 3.4.
+
+-- ===== Tables =====
+create table public.employees (
+  email        text primary key check (email = lower(email)),
+  full_name    text not null,
+  role         text not null default 'employee' check (role in ('employee', 'manager', 'hr')),
+  annual_days  integer not null check (annual_days >= 0),
+  updated_at   timestamptz not null default now()
+);
+
+create table public.windows (
+  id           bigint generated always as identity primary key,
+  type         text not null check (type in ('buy', 'sell')),
+  start_date   date not null,
+  end_date     date not null,
+  window_year  integer generated always as (extract(year from start_date)::integer) stored,
+  created_at   timestamptz not null default now(),
+  check (end_date >= start_date)
+);
+
+create table public.requests (
+  id                   bigint generated always as identity primary key,
+  window_id            bigint not null references public.windows (id),
+  request_year         integer not null,
+  employee_email       text not null references public.employees (email),
+  employee_name        text not null,
+  annual_days          integer not null check (annual_days >= 0),
+  used_days            integer not null check (used_days >= 0),
+  days                 integer not null check (days > 0),
+  manager_email        text not null check (manager_email = lower(manager_email)),
+  senior_manager_email text check (senior_manager_email = lower(senior_manager_email)),
+  estimated_total_gross numeric(12,2) check (estimated_total_gross >= 0),
+  declaration_accepted boolean not null check (declaration_accepted),
+  status               text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  decided_at           timestamptz,
+  manager_comment      text check (char_length(manager_comment) <= 500),
+  created_at           timestamptz not null default now(),
+  check (used_days <= annual_days)
+);
+
+create index requests_manager_idx  on public.requests (manager_email, status);
+create index requests_employee_idx on public.requests (employee_email, request_year);
+create index requests_window_idx   on public.requests (window_id);
+
+-- ===== Helper functions for permissions =====
+-- security definer avoids "infinite recursion" when a policy reads the table it protects.
+create function public.my_role() returns text
+language sql stable security definer set search_path = ''
+as $$ select role from public.employees where email = lower(auth.jwt() ->> 'email') $$;
+
+revoke execute on function public.my_role() from public, anon;
+grant execute on function public.my_role() to authenticated;
+
+-- Does the employee already have a request that counts this year:
+-- approved, or pending in a window that has not ended yet.
+-- Rejected requests, and pending ones in an ended window, do not count.
+create function public.has_counted_request(p_email text, p_year integer) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.requests r
+    join public.windows w on w.id = r.window_id
+    where r.employee_email = p_email
+      and r.request_year = p_year
+      and (r.status = 'approved'
+           or (r.status = 'pending' and w.end_date >= (now() at time zone 'Asia/Jerusalem')::date))
+  )
+$$;
+
+revoke execute on function public.has_counted_request(text, integer) from public, anon;
+grant execute on function public.has_counted_request(text, integer) to authenticated;
+
+-- ===== Table grants =====
+alter table public.employees enable row level security;
+alter table public.windows   enable row level security;
+alter table public.requests  enable row level security;
+
+-- Supabase grants everything on new tables by default. Start from zero, then grant what is needed.
+revoke all on public.employees, public.windows, public.requests from anon, authenticated;
+
+grant select, insert, update on public.employees to authenticated;
+grant select, insert, update, delete on public.windows to authenticated;
+grant select, insert on public.requests to authenticated;
+grant update (status, decided_at, manager_comment) on public.requests to authenticated;
+
+-- employees
+create policy employees_select on public.employees for select to authenticated
+  using (email = lower((select auth.jwt() ->> 'email')) or (select public.my_role()) = 'hr');
+create policy employees_insert on public.employees for insert to authenticated
+  with check ((select public.my_role()) = 'hr');
+create policy employees_update on public.employees for update to authenticated
+  using ((select public.my_role()) = 'hr') with check ((select public.my_role()) = 'hr');
+
+-- windows
+create policy windows_select on public.windows for select to authenticated using (true);
+create policy windows_insert on public.windows for insert to authenticated
+  with check ((select public.my_role()) = 'hr');
+create policy windows_update on public.windows for update to authenticated
+  using ((select public.my_role()) = 'hr') with check ((select public.my_role()) = 'hr');
+create policy windows_delete on public.windows for delete to authenticated
+  using ((select public.my_role()) = 'hr');
+
+-- requests: read
+create policy requests_select on public.requests for select to authenticated
+  using (
+    employee_email = lower((select auth.jwt() ->> 'email'))
+    or (manager_email = lower((select auth.jwt() ->> 'email')) and (select public.my_role()) = 'manager')
+    or (select public.my_role()) = 'hr'
+  );
+
+-- requests: submit by an employee
+create policy requests_insert on public.requests for insert to authenticated
+  with check (
+    (select public.my_role()) = 'employee'
+    and employee_email = lower((select auth.jwt() ->> 'email'))
+    and status = 'pending'
+    and decided_at is null
+    and manager_comment is null
+    and exists (
+      select 1 from public.employees e
+      where e.email = requests.employee_email
+        and e.full_name = requests.employee_name
+        and e.annual_days = requests.annual_days
+    )
+    and exists (
+      select 1 from public.windows w
+      where w.id = requests.window_id
+        and w.window_year = requests.request_year
+        and (now() at time zone 'Asia/Jerusalem')::date between w.start_date and w.end_date
+    )
+    and not public.has_counted_request(requests.employee_email, requests.request_year)
+  );
+
+-- requests: manager decision (pending only, and only until the window's end date)
+create policy requests_update_manager on public.requests for update to authenticated
+  using (
+    (select public.my_role()) = 'manager'
+    and manager_email = lower((select auth.jwt() ->> 'email'))
+    and status = 'pending'
+    and exists (
+      select 1 from public.windows w
+      where w.id = requests.window_id
+        and w.end_date >= (now() at time zone 'Asia/Jerusalem')::date
+    )
+  )
+  with check (status in ('approved', 'rejected'));
+
+-- requests: status change by HR
+create policy requests_update_hr on public.requests for update to authenticated
+  using ((select public.my_role()) = 'hr')
+  with check ((select public.my_role()) = 'hr');

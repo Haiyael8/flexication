@@ -228,6 +228,7 @@ create table public.requests (
 
 create index requests_manager_idx  on public.requests (manager_email, status);
 create index requests_employee_idx on public.requests (employee_email, request_year);
+create index requests_window_idx   on public.requests (window_id);
 
 -- ===== פונקציית עזר להרשאות =====
 create function public.my_role() returns text
@@ -260,6 +261,9 @@ grant execute on function public.has_counted_request(text, integer) to authentic
 alter table public.employees enable row level security;
 alter table public.windows   enable row level security;
 alter table public.requests  enable row level security;
+
+-- Supabase grants everything on new tables by default. Start from zero, then grant what is needed.
+revoke all on public.employees, public.windows, public.requests from anon, authenticated;
 
 grant select, insert, update on public.employees to authenticated;
 grant select, insert, update, delete on public.windows to authenticated;
@@ -298,6 +302,7 @@ create policy requests_insert on public.requests for insert to authenticated
     and employee_email = lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and decided_at is null
+    and manager_comment is null
     and exists (
       select 1 from public.employees e
       where e.email = requests.employee_email
@@ -466,7 +471,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 - מגבלות קלט: עד 6 הודעות, עד 500 תווים להודעה, `annual_days` ו-`used_days` שלמים, `used_days <= annual_days`, וגוף בקשה קטן.
 - פסק זמן של 20 שניות לקריאה למודל.
 - אף שגיאה גולמית של הספק לא חוזרת לדפדפן, והמפתח לא נכתב ללוג.
-- שם הדגם נקרא מ-`GEMINI_MODEL` (ברירת מחדל `gemini-3.8-flash`).
+- שם הדגם נקרא מ-`GEMINI_MODEL` (ברירת מחדל `gemini-3.6-flash`; `gemini-3.8-flash` החזיר 503 מעומס ב-7.12.2026).
 - הקריאה ל-Gemini עטופה בפונקציה אחת (`callModel`), כדי שאפשר יהיה להחליף כתובת או דגם בנקודה אחת. [התיעוד](https://ai.google.dev/gemini-api/docs/text-generation) מציג כתובת `/v1beta/interactions`. יש לקרוא אותו בזמן הבנייה.
 
 ### 5.9 `ai-tests.md`

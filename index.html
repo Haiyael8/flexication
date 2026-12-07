@@ -14,14 +14,24 @@
   <main>
     <section class="card">
       <h1>Sign in</h1>
-      <p>This is a frontend prototype with demo data. Choose a demo user to continue. No password is needed, and nothing leaves your browser.</p>
-      <ul class="user-list" id="user-list" aria-label="Demo users"></ul>
-      <div id="status" class="message" role="status" aria-live="polite"></div>
-      <div class="actions">
-        <button class="btn btn-outline" id="reset" type="button">Reset demo data</button>
-      </div>
+      <p>Course demo with demo data only.</p>
+      <form id="signin-form" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" autocomplete="current-password" required>
+        </div>
+        <div id="status" class="message" role="status" aria-live="polite"></div>
+        <div class="actions">
+          <button class="btn" id="signin" type="submit">Sign in</button>
+        </div>
+      </form>
     </section>
   </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
   <script type="module" src="js/pages/login.js"></script>
 </body>
 </html>

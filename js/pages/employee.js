@@ -426,7 +426,11 @@ async function main() {
       estimated_total_gross: state.dayValue ? totalEstimate(d.value, state.dayValue.gross) : null,
     });
     if (error) {
-      showMessage($('msg-confirm'), error.message, 'error');
+      // 42501 = blocked by the database permissions (window closed, or already submitted this year).
+      const text = error.code === '42501'
+        ? 'The request was not accepted: the window is closed, or you already have a request for this year.'
+        : 'The request could not be saved. Please try again.';
+      showMessage($('msg-confirm'), text, 'error');
       $('submit').disabled = false;
       return;
     }
