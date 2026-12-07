@@ -49,6 +49,7 @@ function togglePanel(which) {
   const any = Object.values(PANELS).some((x) => $(x.card).classList.contains('is-open'));
   $('side-col').classList.toggle('has-open', any);
   $('work').classList.toggle('panel-open', any);
+  fitToWindow();
   if (open) $(p.focus).focus();
 }
 
@@ -56,6 +57,16 @@ function setFloating(on) {
   $('work').classList.toggle('floating', on);
   $('fabs').hidden = !on;
   closePanels();
+}
+
+// Scales the page down just enough that the current screen fits the window height, so nothing needs scrolling.
+// It never enlarges, and never goes below 65 percent. Measured at full size each time.
+function fitToWindow() {
+  const body = document.body;
+  body.style.zoom = '1';
+  const natural = document.documentElement.scrollHeight;
+  const z = Math.max(0.65, Math.min(1, (window.innerHeight - 2) / natural));
+  body.style.zoom = z < 1 ? String(Math.floor(z * 100) / 100) : '';
 }
 
 function showScreen(name) {
@@ -69,6 +80,7 @@ function showScreen(name) {
   setStep(STEP_OF[name]);
   $(`h-${name}`)?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  fitToWindow();
 }
 
 function setError(inputId, text) {
@@ -116,14 +128,20 @@ async function main() {
     $('s-window').textContent = `${formatDate(win.start_date)} to ${formatDate(win.end_date)}`;
     const total = req.estimated_total_gross;
     const hasTotal = Number.isFinite(total);
-    for (const id of ['s-total-label', 's-total', 's-total-note']) $(id).hidden = !hasTotal;
-    if (hasTotal) {
-      const buy = win.type === 'buy';
-      $('s-total-label').textContent = buy ? 'Estimated total cost (Gross)' : 'Estimated total payment (Gross)';
-      $('s-total').textContent = formatMoney(total);
-      $('s-total-note').textContent = buy
+    const buy = win.type === 'buy';
+    $('s-total-label').hidden = !hasTotal;
+    $('s-total').hidden = !hasTotal;
+    $('s-total-note').hidden = false;
+    $('s-total-label').textContent = buy ? 'Estimated total cost (Gross)' : 'Estimated total payment (Gross)';
+    if (hasTotal) $('s-total').textContent = formatMoney(total);
+    if (buy) {
+      $('s-total-note').textContent = hasTotal
         ? `This estimated cost will be divided over 5 payslips (about ${formatMoney(monthlyDeduction(total))} per payslip).`
-        : 'This estimated payment will be paid to you in your December payslip.';
+        : 'The cost will be divided over 5 payslips.';
+    } else {
+      $('s-total-note').textContent = hasTotal
+        ? 'This estimated payment will be paid to you in your December payslip.'
+        : 'The payment will be made in your December payslip.';
     }
     $('s-status').replaceChildren(badge(statusInfo(req, win, today)));
     showScreen('summary');
@@ -132,11 +150,47 @@ async function main() {
   // ---------- Step 1: General, About Flexication Benefit ----------
   $('policy-title').textContent = policy.title;
   $('policy-intro').replaceChildren(policy.intro, el('strong', { class: 'emph emph-line', text: policy.highlight }));
-  $('policy-sections').append(
-    ...policy.sections.map((s) =>
+  const policySections = () =>
+    policy.sections.map((s) =>
       el('section', {}, el('h3', { text: s.heading }), el('ul', {}, ...s.paragraphs.map((p) => (p.startsWith('**') && p.endsWith('**') ? el('li', {}, el('strong', { text: p.slice(2, -2) })) : el('li', { text: p }))))),
-    ),
-  );
+    );
+  $('policy-sections').append(...policySections());
+
+  // ---------- Helpful information (step 2, left banner) ----------
+  const HELP = {
+    payslip: {
+      title: 'My payslip',
+      build: () => [
+        el('p', { text: 'In the full product this opens your latest payslip in the payroll system.' }),
+        el('p', { class: 'small', text: 'This prototype is not connected to payroll.' }),
+      ],
+    },
+    example: {
+      title: 'Payslip example',
+      build: () => [
+        el('img', { class: 'slip-img', src: 'img/payslip-example.jpg', alt: 'Example of a monthly payslip. The tax bracket and the vacation days balance are highlighted in yellow.' }),
+      ],
+    },
+    policy: {
+      title: 'Vacation days general policy',
+      build: () => [
+        el('p', { text: "In the full product this opens the employer's overall vacation days policy." }),
+      ],
+    },
+  };
+  const helpDialog = $('help-dialog');
+  for (const button of document.querySelectorAll('[data-help]')) {
+    button.addEventListener('click', () => {
+      const h = HELP[button.dataset.help];
+      $('help-title').textContent = h.title;
+      $('help-body').replaceChildren(...h.build());
+      helpDialog.showModal();
+    });
+  }
+  $('help-close').addEventListener('click', () => helpDialog.close());
+  helpDialog.addEventListener('click', (event) => {
+    if (event.target === helpDialog) helpDialog.close();
+  });
 
   const openNow = windows.filter((w) => isWindowOpen(w, today));
   $('windows-open').textContent = openNow.length
@@ -175,6 +229,7 @@ async function main() {
       ? 'You are not eligible to buy or sell with these numbers.'
       : e.maxSell > 0 ? '' : `Selling: ${whyNotSell(annual, state.used)}`;
     $('to-request').disabled = !canAny;
+    fitToWindow();
   }
   $('used').addEventListener('input', updateOptions);
   $('back-general').addEventListener('click', () => showScreen('onboarding'));
@@ -333,15 +388,13 @@ async function main() {
     if (!$('declare').checked) missing.push('confirm that the details are correct');
     $('submit-hint').textContent = d.ok && missing.length ? `To submit: ${missing.join(', ')}.` : '';
     $('submit').disabled = !(d.ok && missing.length === 0);
+    fitToWindow();
   }
   $('days').addEventListener('change', refreshRequest);
 
   $('mgr').addEventListener('input', () => {
     setError('mgr', $('mgr').value.trim() === '' || managerOk() ? '' : 'Enter a valid email address.');
     refreshRequest();
-  });
-  $('mgr').addEventListener('blur', () => {
-    setError('mgr', managerOk() ? '' : 'Enter your approving manager\'s email address. This field is required.');
   });
   $('senior').addEventListener('input', () => {
     setError('senior', seniorOk() ? '' : 'Enter a valid email address, or leave this empty.');
@@ -388,6 +441,7 @@ async function main() {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closePanels();
   });
+  window.addEventListener('resize', fitToWindow);
 
   // ---------- Start ----------
   updateOptions();

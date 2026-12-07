@@ -78,28 +78,38 @@
         <!-- Step 2: Your options -->
         <section id="screen-options" hidden>
           <h1 id="h-options" tabindex="-1">Your options</h1>
-          <div class="card">
-            <div class="field" style="margin-bottom:0">
-              <label for="used">Enter the number of days you already used this year</label>
-              <input id="used" type="text" inputmode="numeric" autocomplete="off" aria-describedby="annual-note used-error">
-              <p class="annual" id="annual-note"></p>
-              <p class="error-text" id="used-error"></p>
-            </div>
-          </div>
-          <div class="card reveal" id="options-card" hidden>
-            <h2>Eligibility</h2>
-            <p class="once-note">You can buy or sell only once a year.</p>
-            <div id="eligibility" aria-live="polite">
-              <div class="tile-pair">
-                <div class="tile"><span class="tile-label">Eligible to buy</span><span class="tile-value" id="elig-buy">-</span></div>
-                <div class="tile"><span class="tile-label">Eligible to sell</span><span class="tile-value" id="elig-sell">-</span></div>
+          <div class="options-layout">
+            <nav class="help-banner" aria-label="Helpful information">
+              <h2>Helpful information</h2>
+              <button class="help-link" type="button" data-help="payslip"><span class="icon-circle small-circle" data-icon="user"></span>My payslip</button>
+              <button class="help-link" type="button" data-help="example"><span class="icon-circle small-circle blue" data-icon="doc"></span>Payslip example</button>
+              <button class="help-link" type="button" data-help="policy"><span class="icon-circle small-circle" data-icon="info"></span>Vacation days general policy</button>
+            </nav>
+            <div class="options-main">
+              <div class="card">
+                <div class="field" style="margin-bottom:0">
+                  <label for="used">Enter the number of days you already used this year <span class="tip" tabindex="0" role="img" aria-label="As shown on your last payslip" data-tip="As shown on your last payslip" data-icon="info"></span></label>
+                  <input id="used" type="text" inputmode="numeric" autocomplete="off" title="As shown on your last payslip" aria-describedby="annual-note used-error">
+                  <p class="annual" id="annual-note"></p>
+                  <p class="error-text" id="used-error"></p>
+                </div>
+              </div>
+              <div class="card reveal" id="options-card" hidden>
+                <h2>Eligibility</h2>
+                <p class="once-note">You can buy or sell only once a year.</p>
+                <div id="eligibility" aria-live="polite">
+                  <div class="tile-pair">
+                    <div class="tile"><span class="tile-label">Eligible to buy</span><span class="tile-value" id="elig-buy">-</span></div>
+                    <div class="tile"><span class="tile-label">Eligible to sell</span><span class="tile-value" id="elig-sell">-</span></div>
+                  </div>
+                </div>
+                <p class="small" id="elig-why" style="margin:4px 0 0"></p>
+              </div>
+              <div class="actions between" style="margin-top:20px">
+                <button class="btn btn-outline" id="back-general" type="button">Back</button>
+                <button class="btn" id="to-request" type="button" disabled data-icon-after="arrow">Continue</button>
               </div>
             </div>
-            <p class="small" id="elig-why" style="margin:4px 0 0"></p>
-          </div>
-          <div class="actions between" style="margin-top:20px">
-            <button class="btn btn-outline" id="back-general" type="button">Back</button>
-            <button class="btn" id="to-request" type="button" disabled data-icon-after="arrow">Continue</button>
           </div>
         </section>
 
@@ -111,13 +121,11 @@
           </div>
           <div class="choice-grid">
             <div class="choice" id="choice-buy">
-              <div class="choice-main">
-                <div class="choice-head">
-                  <span class="icon-circle" data-icon="plus"></span>
-                  <div><h2>Days eligible to buy</h2><div class="big" id="buy-range">-</div></div>
-                </div>
+              <div class="choice-top">
+                <span class="icon-circle" data-icon="plus"></span>
                 <button class="btn" id="pick-buy" type="button" aria-pressed="false">Buy</button>
               </div>
+              <p class="choice-range">Days eligible to buy: <strong id="buy-range">-</strong></p>
               <div class="choice-foot">
                 <button class="btn-link" id="change-buy" type="button" hidden>Change choice</button>
                 <p class="choice-note" id="buy-note"></p>
@@ -125,13 +133,11 @@
             </div>
             <div class="or" id="or-between">OR</div>
             <div class="choice" id="choice-sell">
-              <div class="choice-main">
-                <div class="choice-head">
-                  <span class="icon-circle blue" data-icon="minus"></span>
-                  <div><h2>Days eligible to sell</h2><div class="big" id="sell-range">-</div></div>
-                </div>
+              <div class="choice-top">
+                <span class="icon-circle blue" data-icon="minus"></span>
                 <button class="btn btn-secondary" id="pick-sell" type="button" aria-pressed="false">Sell</button>
               </div>
+              <p class="choice-range">Days eligible to sell: <strong id="sell-range">-</strong></p>
               <div class="choice-foot">
                 <button class="btn-link" id="change-sell" type="button" hidden>Change choice</button>
                 <p class="choice-note" id="sell-note"></p>
@@ -151,7 +157,7 @@
             <div class="card reveal" id="approval-card" hidden>
               <h2>Approval</h2>
               <div class="field">
-                <label for="mgr">Enter your approving manager <span class="required">(required)</span></label>
+                <label for="mgr">Enter your approving manager's email address <span class="required">(required)</span></label>
                 <input id="mgr" type="text" inputmode="email" autocomplete="off" placeholder="Email, for example david.levy@flexication.test" required aria-required="true" aria-describedby="mgr-error">
                 <p class="error-text" id="mgr-error"></p>
               </div>
@@ -187,8 +193,8 @@
           <div class="card-title"><span class="icon-circle small-circle blue" data-icon="calc"></span><h2>Vacation Days Cost Simulator <span class="optional">(optional)</span></h2></div>
           <div class="row-fields">
             <div class="field">
-              <label for="salary">Enter your monthly salary (&#8362;)</label>
-              <input id="salary" type="text" inputmode="decimal" autocomplete="off" aria-describedby="salary-error">
+              <label for="salary">Enter your monthly salary (&#8362;) <span class="tip" tabindex="0" role="img" aria-label="As shown on your latest payslip" data-tip="As shown on your latest payslip" data-icon="info"></span></label>
+              <input id="salary" type="text" inputmode="decimal" autocomplete="off" title="As shown on your latest payslip" aria-describedby="salary-error">
               <p class="error-text" id="salary-error"></p>
             </div>
             <div class="field">
@@ -263,10 +269,17 @@
           </dl>
           <p class="note-box" id="s-total-note" hidden></p>
         </div>
-        <div class="summary-photo"><img src="img/beach.jpg" alt="Two beach chairs under an umbrella, facing the sea"></div>
+        <div class="summary-photo"><img src="img/sea.jpg" alt="A calm blue sea and rocky coast with the words More flexibility for what matters"></div>
       </div>
     </section>
   </main>
+  <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+    <div class="help-head">
+      <h2 id="help-title"></h2>
+      <button class="btn btn-outline btn-sm" id="help-close" type="button">Close</button>
+    </div>
+    <div id="help-body"></div>
+  </dialog>
   <script type="module" src="js/pages/employee.js"></script>
 </body>
 </html>
