@@ -167,10 +167,12 @@
 | `employee_email`, `employee_name` | text | עותק של שם העובד, כדי שהמנהל יראה שם בלי גישה לטבלת העובדים |
 | `annual_days`, `used_days` | integer | עותק של הזכאות ושל מה שהעובד הזין, לתיעוד |
 | `days` | integer | מספר הימים המבוקשים |
-| `manager_email`, `senior_manager_email` | text | המנהל הבכיר הוא גיבוי בלבד |
+| `manager_email`, `senior_manager_email` | text | המנהל הנוסף הוא גיבוי בלבד, ומוצג למנהל במסך 5 |
 | `declaration_accepted` | boolean | חייב להיות true |
 | `status` | text | `pending`, `approved`, `rejected` |
 | `decided_at`, `created_at` | timestamptz | |
+| `estimated_total_gross` | numeric(12,2), אופציונלי | ימים כפול שווי יום ברוטו מהסימולטור, או ריק. להצגה במסך האישור בלבד, לא בדו"ח Payroll |
+| `manager_comment` | text, אופציונלי, עד 500 תווים | הערות המנהל לעובד בדחייה. נכללות במייל W2 |
 
 ### 3.3 סטטוסים
 | ערך במסד | תצוגה | הערה |
@@ -218,6 +220,8 @@ create table public.requests (
   declaration_accepted boolean not null check (declaration_accepted),
   status               text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   decided_at           timestamptz,
+  manager_comment      text check (char_length(manager_comment) <= 500),
+  estimated_total_gross numeric(12,2) check (estimated_total_gross >= 0),
   created_at           timestamptz not null default now(),
   check (used_days <= annual_days)
 );
@@ -260,7 +264,7 @@ alter table public.requests  enable row level security;
 grant select, insert, update on public.employees to authenticated;
 grant select, insert, update, delete on public.windows to authenticated;
 grant select, insert on public.requests to authenticated;
-grant update (status, decided_at) on public.requests to authenticated;
+grant update (status, decided_at, manager_comment) on public.requests to authenticated;
 
 -- employees
 create policy employees_select on public.employees for select to authenticated
@@ -336,7 +340,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 | פעם בשנה: אין בקשה מאושרת, או ממתינה בחלון שטרם הסתיים | `has_counted_request` |
 | עובד מגיש רק עבור עצמו, והזכאות והשם תואמים לטבלת העובדים | `requests_insert` |
 | מנהל מחליט רק על בקשה ממתינה שמיועדת לו, ורק עד תאריך הסיום של החלון | `requests_update_manager` |
-| מנהל משנה רק `status` ו-`decided_at` | הרשאות עמודה (`grant update (status, decided_at)`) |
+| מנהל משנה רק `status`, `decided_at` ו-`manager_comment` | הרשאות עמודה (`grant update (status, decided_at, manager_comment)`) |
 | הצהרה חובה, ימים מנוצלים לא גדולים מהזכאות | `check` |
 
 ### 3.6 נתוני דמה
@@ -488,7 +492,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 | עובד | Submit | `from('requests').insert({ ... })` (כל שדות הטבלה מלבד `id`, `status`, `decided_at`, `created_at`) |
 | עובד | הבקשה והסטטוס | `from('requests').select('*, windows(type, start_date, end_date)').order('created_at', { ascending: false })` |
 | מנהל | Dashboard | `from('requests').select('id, employee_name, created_at, days, windows!inner(type, end_date)').eq('status', 'pending').gte('windows.end_date', today)` |
-| מנהל | החלטה | `from('requests').update({ status, decided_at }).eq('id', id).eq('status', 'pending').select()` |
+| מנהל | החלטה | `from('requests').update({ status, decided_at, manager_comment }).eq('id', id).eq('status', 'pending').select()` |
 | HR | פתיחת חלון | `from('windows').insert({ type, start_date, end_date })` |
 | HR | טעינת עובדים | `from('employees').upsert(rows, { onConflict: 'email' })` |
 | HR | שינוי סטטוס (Should) | `from('requests').update({ status }).eq('id', id)` |
@@ -518,7 +522,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 |---|---|---|---|
 | W1 הגשה | Webhook, `INSERT` | Must | קורא את החלון לפי `window_id` (סוג ותאריך סיום). שולח למנהל (`manager_email`) מייל: שם המבקש, מספר ימים, סוג, תאריך יעד, קישור ל-`manager.html`. (FR-22) |
 | W1 המשך | אותו אירוע | Should | שולח לעובד אישור הגשה עם מספר הבקשה. (FR-24) |
-| W2 החלטה | Webhook, `UPDATE` | Must | ממשיך רק אם `old_record.status = 'pending'` ו-`record.status` הוא `approved` או `rejected`. שולח לעובד מייל סטטוס. בדחייה שולח גם למנהל. (FR-23) |
+| W2 החלטה | Webhook, `UPDATE` | Must | ממשיך רק אם `old_record.status = 'pending'` ו-`record.status` הוא `approved` או `rejected`. שולח לעובד מייל סטטוס, ובדחייה כולל את `manager_comment` אם הוזן. בדחייה שולח גם למנהל. (FR-23) |
 | W3 תזכורת | Schedule, כל יום ב-08:00 | Should | מחשב "היום ועוד 3 ימים". מוצא חלונות ש-`end_date` שלהם שווה לתאריך הזה. מוצא בקשות `pending` בהם, ושולח לכל מנהל מייל אחד עם מספר הבקשות הממתינות. (FR-25) |
 | W4 דו"ח Payroll | Schedule, כל יום ב-08:00 | Should | מוצא חלונות ש-`end_date` שלהם הוא אתמול. מוצא בקשות `approved` בהם, בונה CSV באותו פורמט כמו ייצוא ה-HR (כולל `days_signed`, שמחושב מסוג החלון), ושולח כקובץ מצורף לכתובת בדיקה של Payroll. (FR-26) |
 

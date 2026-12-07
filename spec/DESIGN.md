@@ -16,6 +16,15 @@
 
 ## 1. Screens
 
+> **עדכון דצמבר 2026 (גובר על התיאורים של מסכים 1 עד 5 שלהלן היכן שיש סתירה).** אב הטיפוס בנוי כך:
+> - **ארבעה צעדים לעובד** עם סרגל התקדמות (General, Your options, Your request, Confirmation) וכפתורי Back. כל צעד נכנס לגובה החלון בלי גלילה (התאמת קנה מידה אוטומטית).
+> - **צעד 1 General:** "About Flexication Benefit", שלוש הטבות, כרטיס Policy (נקודות קצרות, "Buying vacation days" ו-"Selling vacation days", המשפט "You can do this once a year: either buy or sell, not both." מודגש), חלונות הגשה (Q1 עד Q4) ותיבת אישור מדיניות.
+> - **צעד 2 Your options:** שדה "Enter the number of days you already used this year" (עם טולטיפ "As shown on your last payslip"), טווחי זכאות כ-"1 to 8 days", עמודת סימולטור ו-AI אופציונליים, ובצד שמאל באנר "Helpful information" עם שלושה קישורים לחלונות עזר: My payslip, Payslip example (תמונת תלוש) ו-Vacation days general policy.
+> - **צעד 3 Your request:** שני כרטיסים (Buy כחול כהה, Sell כחול בהיר) עם כפתור הבחירה מימין לאייקון, בחירה בלעדית ו-"Change choice". אחרי בחירה: רשימת ימים (dropdown), "Approval" עם "Enter your approving manager's email address (required)" ו-"Additional manager (optional)", תיבת "I confirm the details I entered are correct" וכפתור Submit. הסימולטור וראיון ה-AI הם אייקונים צפים בפינה, שפותחים לוחות שלא מסתירים את התוכן (Esc סוגר).
+> - **צעד 4 Confirmation:** מספר בקשה, סוג, ימים, חלון, סטטוס, והערת מועד התשלום ("5 payslips" בקנייה, "December payslip" במכירה). שורת "Estimated total cost/payment (Gross)" מוצגת רק אם הסימולטור מולא. תמונת הים ("More flexibility for what matters") בצד.
+> - **מסך המנהל:** עמודה נוספת "Additional approving manager". לחיצה על Reject פותחת תיבת "Comments for <employee> (optional)" עם "Confirm rejection" ו-Cancel. כפתורי Approve ו-Reject באותו גודל.
+> - **צבעים:** באנר העזרה והכותרת בפלטת Ocean Blue, גופן Heebo, ניגודיות 4.5:1 לפחות.
+
 חמשת המסכים והשמות שלהם זהים לאלה שב-PRD (סעיף "המסכים"). לצד כל שם מופיע שמו באנגלית כפי שמופיע בתמונות.
 
 **כותרת (בכל המסכים).** שם המוצר "Flexication" בצד שמאל, ושם המשתמש המחובר בצד ימין (למשל "Maya Cohen" לעובד, "David Levy" למנהל). שם המשתמש בכותרת אינו מופיע ב-PRD, ראו "פערים ידועים".
