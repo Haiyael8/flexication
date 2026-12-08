@@ -5,7 +5,8 @@ import {
   dayValueGross, dayValueNet, monthlyDeduction, totalEstimate, validateSimulator, formatMoney,
 } from '../../lib/pricing.js';
 import { todayIsrael, isWindowOpen, isCounted, statusInfo, requestNumber } from '../../lib/rules.js';
-import { askAi, DEMO_NOTICE } from '../mock-ai.js';
+import { askAi, AI_NOTICE } from '../ai-client.js';
+import { askAi as askDemo, DEMO_NOTICE } from '../mock-ai.js';
 import { el, showMessage, formatDate, badge, typeBadge } from '../ui.js';
 import { applyIcons, icon } from '../icons.js';
 
@@ -173,9 +174,9 @@ async function main() {
     },
     policy: {
       title: 'Vacation days general policy',
-      build: () => [
-        el('p', { text: "In the full product this opens the employer's overall vacation days policy." }),
-      ],
+      build: () =>
+        (policy.full_text || []).map((line) =>
+          line.startsWith('## ') ? el('h3', { text: line.slice(3) }) : el('p', { text: line })),
     },
   };
   const helpDialog = $('help-dialog');
@@ -192,6 +193,20 @@ async function main() {
     if (event.target === helpDialog) helpDialog.close();
   });
 
+  // Submission windows come from the windows table (this year and later), grouped by type.
+  const year = today.slice(0, 4);
+  const shown = windows.filter((w) => w.end_date.slice(0, 4) >= year);
+  const windowLine = (w) => {
+    const when = isWindowOpen(w, today) ? ' (open now)' : w.end_date < today ? ' (ended)' : '';
+    return el('li', { text: `${formatDate(w.start_date)} to ${formatDate(w.end_date)}${when}` });
+  };
+  const groups = ['buy', 'sell'].flatMap((type) => {
+    const list = shown.filter((w) => w.type === type);
+    return list.length ? [el('h3', { text: type === 'buy' ? 'Buy' : 'Sell' }), el('ul', { class: 'windows-list' }, ...list.map(windowLine))] : [];
+  });
+  $('windows-list').replaceChildren(
+    ...(groups.length ? groups : [el('p', { class: 'small', text: 'No submission windows are scheduled yet.' })]),
+  );
   const openNow = windows.filter((w) => isWindowOpen(w, today));
   $('windows-open').textContent = openNow.length
     ? `Open now: ${openNow.map((w) => `${w.type === 'buy' ? 'Buy' : 'Sell'} until ${formatDate(w.end_date)}`).join(', ')}.`
@@ -208,7 +223,20 @@ async function main() {
   // ---------- Step 2: Your options ----------
   $('annual-note').textContent = `Your annual entitlement: ${annual} days`;
   $('used').setAttribute('aria-describedby', 'annual-note used-error');
-  $('ai-notice').textContent = DEMO_NOTICE;
+  // Demo mode: pre-written replies (js/mock-ai.js) for presentations when the free Gemini quota is a risk.
+  // Saved in this browser only. The card shows a "Demo" label so it is never mistaken for the live AI.
+  const DEMO_KEY = 'flexication-ai-demo';
+  const demoOn = () => $('demo-mode').checked;
+  function applyDemoMode() {
+    $('ai-notice').textContent = demoOn() ? DEMO_NOTICE : AI_NOTICE;
+    $('card-ai').classList.toggle('demo', demoOn());
+  }
+  $('demo-mode').checked = localStorage.getItem(DEMO_KEY) === '1';
+  $('demo-mode').addEventListener('change', () => {
+    localStorage.setItem(DEMO_KEY, demoOn() ? '1' : '0');
+    applyDemoMode();
+  });
+  applyDemoMode();
 
   function updateOptions() {
     const raw = $('used').value;
@@ -262,7 +290,7 @@ async function main() {
   for (const id of ['salary', 'workpct', 'tax']) $(id).addEventListener('input', updateSimulator);
   $('tax').addEventListener('change', updateSimulator);
 
-  // ---------- Optional tool: AI interview (pre-written replies) ----------
+  // ---------- Optional tool: AI interview (Gemini through /api/ask) ----------
   const chat = $('chat');
   const bubble = (kind, text) => {
     chat.append(el('div', { class: `bubble ${kind}`, text }));
@@ -279,9 +307,16 @@ async function main() {
     messages.push({ role: 'user', text });
     bubble('user', text);
     $('chat-send').disabled = true;
-    const result = await askAi({ annualDays: annual, usedDays: state.used, messages, formula: policy.formula, dayValue: state.dayValue });
+    $('chat-send').textContent = 'Sending...';
+    // The function accepts up to 6 messages, so only the latest 6 are sent.
+    const recent = messages.slice(-6);
+    const result = demoOn()
+      ? await askDemo({ annualDays: annual, usedDays: state.used, messages: recent, formula: policy.formula, dayValue: state.dayValue })
+      : await askAi({ usedDays: state.used, messages: recent });
     $('chat-send').disabled = false;
+    $('chat-send').textContent = 'Send';
     if (!result.ok) {
+      messages.pop();
       bubble('sys', result.message);
       return;
     }

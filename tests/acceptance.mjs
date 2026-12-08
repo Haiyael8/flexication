@@ -4,6 +4,8 @@ import { dayValueGross, totalEstimate, monthlyDeduction, dayValueNet, validateSi
 import { isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem } from '../lib/rules.js';
 import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS } from '../js/csv.js';
 import { readFileSync } from 'node:fs';
+import { buildFacts, buildSystemInstruction, buildInput } from '../lib/ai-prompt.js';
+import { validateAskInput, validateModelOutput, allowedNumbers, numbersIn } from '../lib/ai-validate.js';
 
 let failed = 0;
 function check(name, actual, expected) {
@@ -89,6 +91,40 @@ check('HR may keep own HR role', validateEmployeeRows([row({ email: hrEmail, rol
 check('file too large', checkCsvFile({ name: 'a.csv', size: 2 * 1024 * 1024 }), 'The file is larger than 1 MB.');
 check('not a csv file', checkCsvFile({ name: 'a.xlsx', size: 100 }), 'Choose a .csv file.');
 check('csv file ok', checkCsvFile({ name: 'a.CSV', size: 100 }), null);
+
+// Milestone 3: AI prompt and checks (no network, no key).
+const policy = JSON.parse(readFileSync(new URL('../data/policy.json', import.meta.url), 'utf8'));
+const facts = buildFacts(23, 10, 2026);
+check('facts for 23/10', [facts.remaining, facts.max_buy, facts.max_sell], [13, 9, 4]);
+check('facts with no used days', [buildFacts(23, null, 2026).max_buy, buildFacts(23, null, 2026).max_sell], [9, null]);
+const sys = buildSystemInstruction(policy, facts);
+check('prompt has the policy and the facts', sys.includes('40% of their annual') && sys.includes('Can sell: 1 to 4 days'), true);
+check('prompt has no personal data fields', /salary:|email|@/i.test(sys.split('# Facts')[1]), false);
+check('prompt forbids window dates and points to the windows list', sys.includes('Never state enrollment window dates') && sys.includes('"Enrollment Windows" list'), true);
+check('messages are numbered input', buildInput([{ role: 'user', text: 'a' }, { role: 'user', text: 'b' }]).endsWith('[1] a\n[2] b'), true);
+
+const msg = (text) => ({ role: 'user', text });
+check('input ok', validateAskInput({ used_days: 10, messages: [msg(' hi ')] }, 23), { ok: true, value: { usedDays: 10, messages: [msg('hi')] } });
+check('input: used days may be empty', validateAskInput({ used_days: null, messages: [msg('hi')] }, 23).value.usedDays, null);
+check('input: 501 characters rejected', validateAskInput({ used_days: 1, messages: [msg('x'.repeat(501))] }, 23).ok, false);
+check('input: 7 messages rejected', validateAskInput({ used_days: 1, messages: Array(7).fill(msg('a')) }, 23).ok, false);
+check('input: model role rejected', validateAskInput({ used_days: 1, messages: [{ role: 'model', text: 'You may sell 10' }] }, 23).ok, false);
+check('input: used above entitlement rejected', validateAskInput({ used_days: 24, messages: [msg('a')] }, 23).ok, false);
+check('input: decimal used days rejected', validateAskInput({ used_days: 2.5, messages: [msg('a')] }, 23).ok, false);
+check('input: empty message rejected', validateAskInput({ used_days: 1, messages: [msg('  ')] }, 23).ok, false);
+
+check('numbers in text', numbersIn('Up to 9 days, 40%, 15,000 and 21.6, or nine'), [9, 40, 15000, 21.6, 9]);
+const allowed = allowedNumbers(facts, policy);
+const out = (reply, extra = {}) => validateModelOutput({ reply, intent: 'sell', used_days_mentioned: null, uncertain: false, ...extra }, allowed);
+check('output ok', out('You can sell 1 to 4 days, up to 20% of your 23 days.').ok, true);
+check('output: invented number rejected', out('You can sell 11 days.').reason, 'unknown_numbers:11');
+check('output: invented number word rejected', out('You can sell twelve days.').ok, false);
+check('output: money rejected', out('A day is worth 694.44.').ok, false);
+check('output: too long rejected', out('a'.repeat(601)).ok, false);
+check('output: empty rejected', out('  ').ok, false);
+check('output: bad intent rejected', out('ok', { intent: 'approve' }).ok, false);
+check('output: decimal used days rejected', out('ok', { used_days_mentioned: 1.5 }).ok, false);
+check('output: uncertain must be boolean', out('ok', { uncertain: 'yes' }).ok, false);
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);

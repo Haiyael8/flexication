@@ -26,5 +26,28 @@
     "net": "Net day value = gross day value x (100% - tax rate).",
     "note": "Every amount is an estimate."
   },
-  "declaration": "I confirm that the details I entered are correct and that I have read and accepted the policy."
+  "declaration": "I confirm that the details I entered are correct and that I have read and accepted the policy.",
+  "full_text": [
+    "## Flexication policy",
+    "The purpose of this benefit is to offer flexibility in how employees manage their annual vacation entitlement, depending on their individual wants and needs.",
+    "Employees are eligible to buy or sell vacation days only once a year.",
+    "## Buy option",
+    "Employees may buy additional vacation days, up to 40% of their annual vacation entitlement, rounded down to the nearest whole number.",
+    "For example: employees with 23 annual vacation days are eligible to buy 1 to 9 vacation days, only once a year, and only if they have not chosen to sell vacation days this year.",
+    "The enrollment window for buying is every quarter, during the first 2 weeks of the first month: Q1: Jan 1st to 14th. Q2: Apr 1st to 14th. Q3: July 1st to 14th. Q4: Oct 1st to 14th.",
+    "The cost of the days bought is deducted from the salary over 5 monthly payroll runs.",
+    "## Sell option",
+    "Employees must use at least 7 vacation days per year (statutory vacation days). Therefore, employees may sell vacation days only after they have used at least 7 vacation days in the current year.",
+    "In addition, employees may sell up to 20% of their annual vacation entitlement, rounded down to the nearest whole number, and no more than their remaining vacation days balance.",
+    "For example: employees with 23 annual vacation days may sell 1 to 4 vacation days, only if they have used at least 7 vacation days this year, and only if they have not chosen to buy vacation days this year. An employee who has used 5 vacation days cannot sell. An employee who has used 10 vacation days may sell 1 to 4 vacation days.",
+    "The enrollment window for selling is once a year, from Oct 1st to Oct 31st.",
+    "The payment for the days sold is shown on the employee's December payslip.",
+    "## Vacation day cost estimate",
+    "Gross single vacation day rate = monthly base salary / (21.6 x employment percentage).",
+    "Net single vacation day rate = gross single vacation day rate x (100% - tax rate %).",
+    "Every amount is an estimate.",
+    "## Payroll report",
+    "Buy: shown on the payroll report as plus the number of days, added to the yearly entitlement balance. The gross single vacation day rate is multiplied by the number of days bought and deducted from the gross salary over 5 payroll months.",
+    "Sell: shown on the payroll report as minus the number of days, deducted from the yearly entitlement balance. The gross single vacation day rate is multiplied by the number of days sold and added to the gross salary in the December payroll run."
+  ]
 }

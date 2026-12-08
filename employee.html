@@ -54,17 +54,7 @@
         </div>
         <div class="card">
           <h2>Enrollment Windows</h2>
-          <h3>Buy</h3>
-          <ul class="windows-list">
-            <li>Q1: Jan 1st - 14th</li>
-            <li>Q2: Apr 1st - 14th</li>
-            <li>Q3: Jul 1st - 14th</li>
-            <li>Q4: Oct 1st - 14th</li>
-          </ul>
-          <h3>Sell</h3>
-          <ul class="windows-list">
-            <li>Q4: Oct 1st - 31st</li>
-          </ul>
+          <div id="windows-list"></div>
           <p class="small" id="windows-open" style="margin:8px 0 0"></p>
           <p class="small" id="no-window-note" hidden>No submission window is open right now. You can read the policy, but you cannot submit a request.</p>
         </div>
@@ -227,6 +217,7 @@
         <div class="card ai-card" id="card-ai">
           <div class="card-title"><span class="icon-circle small-circle blue" data-icon="bot"></span><h2>AI interview <span class="optional">(optional)</span></h2></div>
           <p class="small" id="ai-notice" style="margin:0 0 8px"></p>
+          <label class="demo-toggle small"><input type="checkbox" id="demo-mode"> Demo mode (prepared answers)</label>
           <div class="chat" id="chat" role="log" aria-live="polite" aria-label="AI interview messages"></div>
           <form id="chat-form" class="row" style="align-items:flex-end;flex-wrap:nowrap" novalidate>
             <div style="flex:1"><label for="chat-input" class="sr-only">Type a message</label>

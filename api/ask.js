@@ -1,17 +1,13 @@
-// Milestone 1 walking skeleton: verifies the user's JWT, sends a FIXED demo input to Gemini
-// and returns a fixed JSON shape. No personal data is ever sent to the model.
+// AI interview (ARCHITECTURE 5). Verifies the user, reads the annual entitlement from the database,
+// recalculates eligibility with the same code as the browser, asks Gemini, and checks the answer.
+// The model only phrases the answer: every number comes from lib/eligibility.js or the policy.
+import policy from '../data/policy.json' with { type: 'json' };
+import { buildFacts, buildSystemInstruction, buildInput } from '../lib/ai-prompt.js';
+import { validateAskInput, validateModelOutput, allowedNumbers, MAX_BODY_CHARS } from '../lib/ai-validate.js';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const MODEL_TIMEOUT_MS = 20000;
-
-// Fixed demo facts and message (demo data only).
-const FIXED_INPUT = 'I am thinking about selling a few vacation days.';
-const SYSTEM_INSTRUCTION = [
-  'You are a friendly assistant for a vacation-days benefit demo. Answer in simple English.',
-  'Facts (the only numbers you may quote): annual entitlement 23 days, days used 10, maximum days to sell 4.',
-  'You do not approve, reject or decide anything. If information is missing, say so and set uncertain to true.',
-  'Keep the reply under 300 characters.',
-].join('\n');
+const ATTEMPT_TIMEOUT_MS = 15000;
+const DEFAULT_MODEL = 'gemini-3.6-flash';
 
 const RESPONSE_SCHEMA = {
   type: 'object',
@@ -39,17 +35,34 @@ function fail(res, status, error, message) {
   send(res, status, { ok: false, error, message });
 }
 
+const supabase = () => ({ base: process.env.SUPABASE_URL, key: process.env.SUPABASE_PUBLISHABLE_KEY });
+
+// Returns the signed-in user's email, or null.
 async function verifyUser(token) {
-  const base = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!base || !key) return false;
+  const { base, key } = supabase();
+  if (!base || !key) return null;
   try {
-    const r = await fetch(`${base}/auth/v1/user`, {
-      headers: { apikey: key, Authorization: `Bearer ${token}` },
-    });
-    return r.ok;
+    const r = await fetch(`${base}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
+    if (!r.ok) return null;
+    const user = await r.json();
+    return typeof user.email === 'string' ? user.email.toLowerCase() : null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+// Reads the annual entitlement with the user's own token, so the database permissions (RLS) apply.
+// Returns a whole number, or null when the user has no row in employees.
+async function annualDaysOf(token, email) {
+  const { base, key } = supabase();
+  try {
+    const url = `${base}/rest/v1/employees?select=annual_days&email=eq.${encodeURIComponent(email)}`;
+    const r = await fetch(url, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return Number.isInteger(rows[0]?.annual_days) ? rows[0].annual_days : null;
+  } catch {
+    return null;
   }
 }
 
@@ -64,43 +77,52 @@ function logFailure(stage, detail) {
 }
 
 // The only place that talks to Gemini, so the URL or model changes in one spot.
-async function callModel(input) {
+async function callModelOnce(model, systemInstruction, input) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
   try {
     const r = await fetch(GEMINI_URL, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey(),
-      },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() },
       body: JSON.stringify({
-        model: (process.env.GEMINI_MODEL || '').trim() || 'gemini-3.6-flash',
-        system_instruction: SYSTEM_INSTRUCTION,
+        model,
+        system_instruction: systemInstruction,
         input,
         response_format: { type: 'text', mime_type: 'application/json', schema: RESPONSE_SCHEMA },
       }),
     });
     if (r.status === 429) return { rateLimited: true };
     if (!r.ok) {
-      logFailure('http', `status=${r.status} body=${await r.text()}`);
-      return { failed: true };
+      logFailure('http', `model=${model} status=${r.status} body=${await r.text()}`);
+      return { failed: true, retry: r.status >= 500 };
     }
     return { json: await r.json() };
   } catch (err) {
-    logFailure('request', `${err.name}: ${err.message}`);
-    return { failed: true };
+    logFailure('request', `model=${model} ${err.name}: ${err.message}`);
+    return { failed: true, retry: true };
   } finally {
     clearTimeout(timer);
   }
 }
 
+// One retry on overload (5xx) or timeout, with GEMINI_FALLBACK_MODEL when it is set.
+// A rate limit (429) is retried only on a different fallback model, which has its own quota.
+async function callModel(systemInstruction, input) {
+  const main = (process.env.GEMINI_MODEL || '').trim() || DEFAULT_MODEL;
+  const fallback = (process.env.GEMINI_FALLBACK_MODEL || '').trim() || main;
+  const first = await callModelOnce(main, systemInstruction, input);
+  const retry = (first.failed && first.retry) || (first.rateLimited && fallback !== main);
+  if (!retry) return first;
+  await new Promise((r) => setTimeout(r, 800));
+  return callModelOnce(fallback, systemInstruction, input);
+}
+
 function extractText(interaction) {
   if (typeof interaction.output_text === 'string') return interaction.output_text;
   const parts = [];
-  for (const step of interaction.steps || []) {
-    if (step.type !== 'model_output') continue;
+  for (const step of interaction.steps || interaction.outputs || []) {
+    if (step.type === 'text' && typeof step.text === 'string') parts.push(step.text);
     for (const c of step.content || []) {
       if (c.type === 'text' && typeof c.text === 'string') parts.push(c.text);
     }
@@ -108,14 +130,8 @@ function extractText(interaction) {
   return parts.join('');
 }
 
-function validate(data) {
-  if (!data || typeof data !== 'object') return null;
-  const { reply, intent, used_days_mentioned, uncertain } = data;
-  if (typeof reply !== 'string' || !reply.trim() || reply.length > 600) return null;
-  if (!['buy', 'sell', 'unknown'].includes(intent)) return null;
-  if (!(used_days_mentioned === null || Number.isInteger(used_days_mentioned))) return null;
-  if (typeof uncertain !== 'boolean') return null;
-  return { reply, intent, used_days_mentioned, uncertain };
+function israelYear() {
+  return Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric' }).format(new Date()));
 }
 
 export default async function handler(req, res) {
@@ -131,18 +147,37 @@ export default async function handler(req, res) {
 
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token || !(await verifyUser(token))) {
-    return fail(res, 401, 'unauthorized', 'Sign in to use this service.');
+  const email = token ? await verifyUser(token) : null;
+  if (!email) return fail(res, 401, 'unauthorized', 'Sign in to use this service.');
+
+  // Body: Vercel parses JSON for us. Size is checked on the parsed value.
+  let body = req.body;
+  if (typeof body === 'string') {
+    if (body.length > MAX_BODY_CHARS) return fail(res, 400, 'bad_input', 'The request is too long.');
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return fail(res, 400, 'bad_input', 'The request is not valid.');
+    }
+  } else if (JSON.stringify(body ?? null).length > MAX_BODY_CHARS) {
+    return fail(res, 400, 'bad_input', 'The request is too long.');
   }
+
+  const annualDays = await annualDaysOf(token, email);
+  if (annualDays === null) return fail(res, 401, 'unauthorized', 'No permission. Your user is not in the employee list.');
+
+  const input = validateAskInput(body, annualDays);
+  if (!input.ok) return fail(res, 400, 'bad_input', input.message);
 
   const unavailable = () =>
     fail(res, 502, 'ai_unavailable', 'The AI service is not available right now. You can continue without it.');
-
   if (!apiKey()) {
     logFailure('config', 'GEMINI_API_KEY is empty');
     return unavailable();
   }
-  const out = await callModel(FIXED_INPUT);
+
+  const facts = buildFacts(annualDays, input.value.usedDays, israelYear());
+  const out = await callModel(buildSystemInstruction(policy, facts), buildInput(input.value.messages));
   if (out.rateLimited) return fail(res, 429, 'rate_limited', 'Too many requests. Try again in a minute.');
   if (out.failed) return unavailable();
 
@@ -153,10 +188,10 @@ export default async function handler(req, res) {
     logFailure('parse', JSON.stringify(out.json));
     return unavailable();
   }
-  const data = validate(parsed);
-  if (!data) {
-    logFailure('validate', JSON.stringify(parsed));
+  const checked = validateModelOutput(parsed, allowedNumbers(facts, policy));
+  if (!checked.ok) {
+    logFailure('validate', `${checked.reason} ${JSON.stringify(parsed)}`);
     return unavailable();
   }
-  return send(res, 200, { ok: true, data });
+  return send(res, 200, { ok: true, data: checked.data });
 }

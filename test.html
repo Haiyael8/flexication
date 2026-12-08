@@ -17,11 +17,17 @@
       <h1>Connection test</h1>
       <p id="signed-in"></p>
       <h2>AI function</h2>
-      <p class="small">Sends a fixed demo input (no personal data) through <code>/api/ask</code> to Gemini.</p>
+      <p class="small">Sends one demo message (no personal data) through <code>/api/ask</code> to Gemini.</p>
       <div class="actions">
         <button class="btn" id="call-with" type="button">Call /api/ask with my token</button>
         <button class="btn btn-outline" id="call-without" type="button">Call /api/ask without a token</button>
       </div>
+      <h2>AI interview tests</h2>
+      <p class="small">Runs the cases in <code>tests/ai-cases.js</code> (demo data only) through <code>/api/ask</code>. Sign in as an employee with 23 annual days. The Markdown table can be pasted into <code>ai-tests.md</code>.</p>
+      <div class="actions">
+        <button class="btn" id="run-ai-tests" type="button">Run AI tests</button>
+      </div>
+      <pre id="ai-results" aria-live="polite">Not run yet.</pre>
       <h2>Database access</h2>
       <p class="small">Reads <code>employees</code> as a signed-out visitor. Expected: no rows and a "permission denied" error.</p>
       <div class="actions">
