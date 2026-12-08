@@ -174,9 +174,9 @@ async function main() {
     },
     policy: {
       title: 'Vacation days general policy',
-      build: () =>
-        (policy.full_text || []).map((line) =>
-          line.startsWith('## ') ? el('h3', { text: line.slice(3) }) : el('p', { text: line })),
+      build: () => [
+        el('p', { text: "In the full product this opens the company's full vacation days policy, beyond the Flexication benefit policy." }),
+      ],
     },
   };
   const helpDialog = $('help-dialog');
@@ -193,25 +193,15 @@ async function main() {
     if (event.target === helpDialog) helpDialog.close();
   });
 
-  // Submission windows come from the windows table (this year and later), grouped by type.
-  const year = today.slice(0, 4);
-  const shown = windows.filter((w) => w.end_date.slice(0, 4) >= year);
-  const windowLine = (w) => {
-    const when = isWindowOpen(w, today) ? ' (open now)' : w.end_date < today ? ' (ended)' : '';
-    return el('li', { text: `${formatDate(w.start_date)} to ${formatDate(w.end_date)}${when}` });
-  };
+  // Only the submission windows open today (from the windows table), grouped by type.
+  const openNow = windows.filter((w) => isWindowOpen(w, today));
+  const windowLine = (w) => el('li', { text: `${formatDate(w.start_date)} to ${formatDate(w.end_date)}` });
   const groups = ['buy', 'sell'].flatMap((type) => {
-    const list = shown.filter((w) => w.type === type);
+    const list = openNow.filter((w) => w.type === type);
     return list.length ? [el('h3', { text: type === 'buy' ? 'Buy' : 'Sell' }), el('ul', { class: 'windows-list' }, ...list.map(windowLine))] : [];
   });
-  $('windows-list').replaceChildren(
-    ...(groups.length ? groups : [el('p', { class: 'small', text: 'No submission windows are scheduled yet.' })]),
-  );
-  const openNow = windows.filter((w) => isWindowOpen(w, today));
-  $('windows-open').textContent = openNow.length
-    ? `Open now: ${openNow.map((w) => `${w.type === 'buy' ? 'Buy' : 'Sell'} until ${formatDate(w.end_date)}`).join(', ')}.`
-    : '';
-  $('no-window-note').hidden = windows.some((w) => isWindowOpen(w, today));
+  $('windows-list').replaceChildren(...groups);
+  $('no-window-note').hidden = openNow.length > 0;
 
   $('accept').addEventListener('change', () => {
     $('to-options').disabled = !$('accept').checked;
