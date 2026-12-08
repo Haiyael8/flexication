@@ -4,14 +4,19 @@
 -- Result: one row per test, with PASS or FAIL. All rows should say PASS.
 --
 -- Needs from 02_seed.sql: an open buy window, an ended window, requests addressed to David,
--- and Omer with no request that counts this year.
+-- and Noa with no request that counts this year (her requests were rejected).
+-- Tests 60 and up (Milestone 4) check submitting a request. Some of them first add data as the
+-- admin (a sell window, or an earlier request of Noa's); that is undone too.
 
 -- Runs one statement as a user and undoes it. Returns 'ok:<first value>' or 'error:<message>'.
-create or replace function pg_temp.run_as(p_role text, p_email text, p_sql text) returns text
+-- p_setup: statements that run first as the admin, inside the same undo.
+create or replace function pg_temp.run_as(p_role text, p_email text, p_sql text, p_setup text[] default '{}')
+returns text
 language plpgsql as $$
-declare v text;
+declare v text; s text;
 begin
   begin
+    foreach s in array p_setup loop execute s; end loop;
     perform set_config('role', p_role, true);
     perform set_config('request.jwt.claims',
       case when p_email is null then '{}' else json_build_object('email', p_email, 'role', p_role)::text end, true);
@@ -33,21 +38,21 @@ with
       (select count(*) from public.requests) as all_requests,
       (select count(*) from public.employees) as all_employees
   ),
-  -- A request from Omer, with literal values (his only request is pending in an ended window,
-  -- so it does not count). Placeholders: window id, window year.
-  omer_req as (
+  -- A request from Noa, with literal values (her requests were rejected, so none counts).
+  -- Placeholders: window id, window year.
+  noa_req as (
     select format($q$insert into public.requests (window_id, request_year, employee_email, employee_name,
       annual_days, used_days, days, manager_email, declaration_accepted)
       values (%%s, %%s, %L, %L, %s, 8, 2, 'david.levy@flexication.test', true) returning id$q$,
       e.email, e.full_name, e.annual_days) as sql
-    from public.employees e where e.email = 'omer.katz@flexication.test'
+    from public.employees e where e.email = 'noa.bendavid@flexication.test'
   ),
   -- If a window is missing, the statement is broken on purpose and its test shows FAIL.
   req as (
     select
-      format(omer_req.sql, ids.open_buy, (select window_year from public.windows where id = ids.open_buy)) as open_sql,
-      format(omer_req.sql, ids.ended, (select window_year from public.windows where id = ids.ended)) as ended_sql
-    from ids, omer_req
+      format(noa_req.sql, ids.open_buy, (select window_year from public.windows where id = ids.open_buy)) as open_sql,
+      format(noa_req.sql, ids.ended, (select window_year from public.windows where id = ids.ended)) as ended_sql
+    from ids, noa_req
   ),
   t(n, test, role, email, sql, expected) as (
     select v.* from ids, req, lateral (values
@@ -76,10 +81,10 @@ with
          $q$insert into public.employees (email, full_name, role, annual_days) values ('x@flexication.test', 'X', 'hr', 20) returning email$q$, 'error:%row-level security%'),
     (17, 'Employee cannot delete a request', 'authenticated', 'maya.cohen@flexication.test',
          'delete from public.requests returning id', 'error:permission denied%'),
-    (18, 'Employee submits in an open window', 'authenticated', 'omer.katz@flexication.test',
+    (18, 'Employee submits in an open window', 'authenticated', 'noa.bendavid@flexication.test',
          req.open_sql, 'ok:%'),
-    (19, 'Employee cannot submit in an ended window', 'authenticated', 'omer.katz@flexication.test',
-         req.ended_sql, 'error:%row-level security%'),
+    (19, 'Employee cannot submit in an ended window', 'authenticated', 'noa.bendavid@flexication.test',
+         req.ended_sql, 'error:window_closed'),
     (20, 'Employee cannot call helper functions', 'authenticated', 'maya.cohen@flexication.test',
          $q$select public.has_counted_request('noa.bendavid@flexication.test', 2026)$q$, 'error:%does not exist%'),
     -- Manager (David)
@@ -126,7 +131,63 @@ with
     (52, 'HR cannot submit a request', 'authenticated', 'dana.hr@flexication.test',
          req.open_sql, 'error:%row-level security%')
     ) as v(n, test, role, email, sql, expected)
+  ),
+  -- Milestone 4: submitting a request, as Noa (annual 22: buy 1 to 8, sell after 10 used: 1 to 4).
+  t4(n, test, role, email, sql, expected, setup) as (
+    values
+    (60, 'Noa submits a buy request (8 of 8 days)', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 8, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'ok:%', array[]::text[]),
+    (61, 'Second request the same year is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:once_a_year', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 1, ''david.levy@flexication.test'', true, ''approved'' from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 ']),
+    (62, 'Sell after buy is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''sell'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:once_a_year', array['insert into public.windows (type, start_date, end_date) select ''sell'', d, d from (select (now() at time zone ''Asia/Jerusalem'')::date as d) x where not exists (select 1 from public.windows where type = ''sell'' and x.d between start_date and end_date)', 'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 ']),
+    (63, 'Buy after sell is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:once_a_year', array['insert into public.windows (type, start_date, end_date) select ''sell'', d, d from (select (now() at time zone ''Asia/Jerusalem'')::date as d) x where not exists (select 1 from public.windows where type = ''sell'' and x.d between start_date and end_date)', 'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 1, ''david.levy@flexication.test'', true, ''approved'' from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''sell'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 ']),
+    (64, 'A rejected request does not count', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'ok:%', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 1, ''david.levy@flexication.test'', true, ''rejected'' from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 ']),
+    (65, 'Pending in an ended window (no decision) does not count', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'ok:%', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and w.end_date < (now() at time zone ''Asia/Jerusalem'')::date order by w.id limit 1 ']),
+    (66, 'Submit in an ended window is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and w.end_date < (now() at time zone ''Asia/Jerusalem'')::date order by w.id limit 1 returning id',
+         'error:window_closed', array[]::text[]),
+    (67, '0 days is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 0, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:days_out_of_range', array[]::text[]),
+    (68, 'Buy above the maximum (9 of 8) is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 9, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:days_out_of_range', array[]::text[]),
+    (69, 'Sell with fewer than 7 used days is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 5, 1, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''sell'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:days_out_of_range', array['insert into public.windows (type, start_date, end_date) select ''sell'', d, d from (select (now() at time zone ''Asia/Jerusalem'')::date as d) x where not exists (select 1 from public.windows where type = ''sell'' and x.d between start_date and end_date)']),
+    (70, 'Sell above the maximum (5 of 4) is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 5, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''sell'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:days_out_of_range', array['insert into public.windows (type, start_date, end_date) select ''sell'', d, d from (select (now() at time zone ''Asia/Jerusalem'')::date as d) x where not exists (select 1 from public.windows where type = ''sell'' and x.d between start_date and end_date)']),
+    (71, 'Sell at the maximum (4 of 4) is accepted', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 4, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''sell'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'ok:%', array['insert into public.windows (type, start_date, end_date) select ''sell'', d, d from (select (now() at time zone ''Asia/Jerusalem'')::date as d) x where not exists (select 1 from public.windows where type = ''sell'' and x.d between start_date and end_date)']),
+    (72, 'Submit without the declaration is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', false from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:%check constraint%', array[]::text[]),
+    (73, 'Own email as approving manager is blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''noa.bendavid@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:manager_is_self', array[]::text[]),
+    (74, 'Employee cannot submit for someone else', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, ''maya.cohen@flexication.test'', e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:%row-level security%', array[]::text[]),
+    (75, 'Fake annual days (60) are blocked', 'authenticated', 'noa.bendavid@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, 60, 10, 20, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'error:%row-level security%', array[]::text[])
   )
 select n, test, case when actual like expected then 'PASS' else 'FAIL' end as result, actual, expected
-from (select t.*, pg_temp.run_as(t.role, t.email, t.sql) as actual from t) r
+from (
+  select t.n, t.test, t.expected, pg_temp.run_as(t.role, t.email, t.sql) as actual from t
+  union all
+  select t4.n, t4.test, t4.expected, pg_temp.run_as(t4.role, t4.email, t4.sql, t4.setup) from t4
+) r
 order by n;

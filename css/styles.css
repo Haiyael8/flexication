@@ -302,7 +302,7 @@ table.compact th, table.compact td { padding: 9px 10px; font-size: 16px; }
 /* ===== v3: one-line highlight, enrollment windows, OR divider, tooltips, always-visible right column ===== */
 .emph-line { display: block; white-space: nowrap; margin-top: 6px; }
 .windows-list { margin: 0 0 14px; padding-left: 22px; }
-.windows-list li { font-size: 18px; line-height: 1.6; }
+.windows-list li { font-size: 18px; line-height: 1.6; white-space: nowrap; }
 
 .choice-grid { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; }
 .choice-grid .choice { margin: 0; }

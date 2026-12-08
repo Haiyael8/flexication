@@ -35,6 +35,14 @@ export function formatDate(iso) {
   });
 }
 
+// Date range on one line: '04 Dec to 31 Dec 2026' (the year once when both dates share it),
+// otherwise '20 Dec 2026 to 05 Jan 2027'.
+export function formatDateRange(startIso, endIso) {
+  if (startIso.slice(0, 4) !== endIso.slice(0, 4)) return `${formatDate(startIso)} to ${formatDate(endIso)}`;
+  const dayMonth = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+  return `${dayMonth(startIso)} to ${dayMonth(endIso)} ${endIso.slice(0, 4)}`;
+}
+
 export function formatTimestamp(isoTimestamp) {
   return formatDate(dateIsrael(isoTimestamp));
 }

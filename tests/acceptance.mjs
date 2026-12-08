@@ -1,7 +1,9 @@
 // Run: node tests/acceptance.mjs
 import { calcEligibility, validateUsedDays, rangeText } from '../lib/eligibility.js';
 import { dayValueGross, totalEstimate, monthlyDeduction, dayValueNet, validateSimulator } from '../lib/pricing.js';
-import { isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem } from '../lib/rules.js';
+import {
+  isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem, submitErrorText, managerEmailProblem, SUBMIT_REASONS,
+} from '../lib/rules.js';
 import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS } from '../js/csv.js';
 import { readFileSync } from 'node:fs';
 import { buildFacts, buildSystemInstruction, buildInput } from '../lib/ai-prompt.js';
@@ -125,6 +127,22 @@ check('output: empty rejected', out('  ').ok, false);
 check('output: bad intent rejected', out('ok', { intent: 'approve' }).ok, false);
 check('output: decimal used days rejected', out('ok', { used_days_mentioned: 1.5 }).ok, false);
 check('output: uncertain must be boolean', out('ok', { uncertain: 'yes' }).ok, false);
+
+// Milestone 4: submitting a request.
+check('request number, 6 digits', requestNumber(6), 'FLX-000006');
+for (const key of ['once_a_year', 'window_closed', 'days_out_of_range', 'manager_is_self']) {
+  check(`submit error ${key} has a clear message`, submitErrorText({ code: 'P0001', message: key }), SUBMIT_REASONS[key]);
+}
+check('submit error: blocked by permissions', submitErrorText({ code: '42501', message: 'new row violates row-level security policy' }).startsWith('The request was not accepted'), true);
+check('submit error: unknown', submitErrorText({ message: 'network' }).startsWith('The request could not be saved'), true);
+check('submit error: no prototype keys', submitErrorText({ message: 'toString' }).startsWith('The request could not be saved'), true);
+const me = 'noa.bendavid@flexication.test';
+check('manager required', managerEmailProblem('', me, true) !== '', true);
+check('additional manager may be empty', managerEmailProblem('  ', me, false), '');
+check('manager email ok', managerEmailProblem(' David.Levy@flexication.test ', me, true), '');
+check('manager email invalid', managerEmailProblem('david', me, true), 'Enter a valid email address.');
+check('manager cannot be me', managerEmailProblem('Noa.BenDavid@flexication.test', me, true).startsWith('This is your own email'), true);
+check('additional manager cannot be me', managerEmailProblem(me, me, false).startsWith('This is your own email'), true);
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);

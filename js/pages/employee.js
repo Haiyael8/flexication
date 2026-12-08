@@ -4,14 +4,15 @@ import { calcEligibility, validateUsedDays, whyNotSell, rangeText } from '../../
 import {
   dayValueGross, dayValueNet, monthlyDeduction, totalEstimate, validateSimulator, formatMoney,
 } from '../../lib/pricing.js';
-import { todayIsrael, isWindowOpen, isCounted, statusInfo, requestNumber } from '../../lib/rules.js';
+import {
+  todayIsrael, isWindowOpen, isCounted, statusInfo, requestNumber, submitErrorText, managerEmailProblem,
+} from '../../lib/rules.js';
 import { askAi, AI_NOTICE } from '../ai-client.js';
 import { askAi as askDemo, DEMO_NOTICE } from '../mock-ai.js';
-import { el, showMessage, formatDate, badge, typeBadge } from '../ui.js';
+import { el, showMessage, formatDate, formatDateRange, badge, typeBadge } from '../ui.js';
 import { applyIcons, icon } from '../icons.js';
 
 const $ = (id) => document.getElementById(id);
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Four steps. Steps 2 and 3 share a layout with the optional tools (simulator, AI interview) on the right.
 const STEP_OF = { onboarding: 1, options: 2, request: 3, summary: 4 };
@@ -124,9 +125,11 @@ async function main() {
     const win = winOf(req);
     $('s-number').textContent = requestNumber(req.id);
     $('s-approver').textContent = req.manager_email;
+    $('s-senior-row').hidden = !req.senior_manager_email;
+    $('s-senior').textContent = req.senior_manager_email || '';
     $('s-type').replaceChildren(typeBadge(win.type));
     $('s-days').textContent = `${req.days} ${req.days === 1 ? 'day' : 'days'}`;
-    $('s-window').textContent = `${formatDate(win.start_date)} to ${formatDate(win.end_date)}`;
+    $('s-window').textContent = formatDateRange(win.start_date, win.end_date);
     const total = req.estimated_total_gross;
     const hasTotal = Number.isFinite(total);
     const buy = win.type === 'buy';
@@ -195,7 +198,7 @@ async function main() {
 
   // Only the submission windows open today (from the windows table), grouped by type.
   const openNow = windows.filter((w) => isWindowOpen(w, today));
-  const windowLine = (w) => el('li', { text: `${formatDate(w.start_date)} to ${formatDate(w.end_date)}` });
+  const windowLine = (w) => el('li', { text: formatDateRange(w.start_date, w.end_date) });
   const groups = ['buy', 'sell'].flatMap((type) => {
     const list = openNow.filter((w) => w.type === type);
     return list.length ? [el('h3', { text: type === 'buy' ? 'Buy' : 'Sell' }), el('ul', { class: 'windows-list' }, ...list.map(windowLine))] : [];
@@ -392,8 +395,9 @@ async function main() {
     return { ok: true, value: Number(raw), max: a.max };
   }
 
-  const managerOk = () => EMAIL_RE.test($('mgr').value.trim().toLowerCase());
-  const seniorOk = () => $('senior').value.trim() === '' || EMAIL_RE.test($('senior').value.trim().toLowerCase());
+  // The approving manager is required, the additional one is optional; neither can be the employee.
+  const managerOk = () => managerEmailProblem($('mgr').value, profile.email, true) === '';
+  const seniorOk = () => managerEmailProblem($('senior').value, profile.email, false) === '';
 
   // Shows only what the user needs next, and says what is still missing before Submit.
   function refreshRequest() {
@@ -418,11 +422,11 @@ async function main() {
   $('days').addEventListener('change', refreshRequest);
 
   $('mgr').addEventListener('input', () => {
-    setError('mgr', $('mgr').value.trim() === '' || managerOk() ? '' : 'Enter a valid email address.');
+    setError('mgr', $('mgr').value.trim() === '' ? '' : managerEmailProblem($('mgr').value, profile.email, true));
     refreshRequest();
   });
   $('senior').addEventListener('input', () => {
-    setError('senior', seniorOk() ? '' : 'Enter a valid email address, or leave this empty.');
+    setError('senior', managerEmailProblem($('senior').value, profile.email, false));
     refreshRequest();
   });
   $('declare').addEventListener('change', refreshRequest);
@@ -436,6 +440,17 @@ async function main() {
       return;
     }
     $('submit').disabled = true;
+    // A request may have been sent from another tab since this page opened: show it instead.
+    const latest = await sb.from('requests').select('*').order('created_at', { ascending: false });
+    if (!latest.error) {
+      requests = latest.data || [];
+      const already = requests.find((r) => isCounted(r, winOf(r), today));
+      if (already) {
+        showSummary(already);
+        showMessage($('status'), 'You already submitted a request this year. Here are its details.', 'info');
+        return;
+      }
+    }
     const senior = $('senior').value.trim().toLowerCase();
     const { error } = await sb.from('requests').insert({
       window_id: a.win.id,
@@ -451,11 +466,8 @@ async function main() {
       estimated_total_gross: state.dayValue ? totalEstimate(d.value, state.dayValue.gross) : null,
     });
     if (error) {
-      // 42501 = blocked by the database permissions (window closed, or already submitted this year).
-      const text = error.code === '42501'
-        ? 'The request was not accepted: the window is closed, or you already have a request for this year.'
-        : 'The request could not be saved. Please try again.';
-      showMessage($('msg-confirm'), text, 'error');
+      // The database names the reason (once_a_year, window_closed, days_out_of_range, manager_is_self).
+      showMessage($('msg-confirm'), submitErrorText(error), 'error');
       $('submit').disabled = false;
       return;
     }
