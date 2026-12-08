@@ -296,7 +296,16 @@ class Query {
         ['approved', 'rejected'].includes(this.payload.status)
       );
     });
-    for (const r of rows) Object.assign(r, this.payload);
+    // Same as the database trigger requests_stamp_decision: a change of status sets decided_at,
+    // and a comment is kept only on a rejection.
+    for (const r of rows) {
+      const changed = this.payload.status !== undefined && this.payload.status !== r.status;
+      Object.assign(r, this.payload);
+      if (changed) {
+        r.decided_at = r.status === 'pending' ? null : new Date().toISOString();
+        if (r.status !== 'rejected') r.manager_comment = null;
+      }
+    }
     return this.done(db, rows);
   }
 }

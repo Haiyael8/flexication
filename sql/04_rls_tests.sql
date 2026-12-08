@@ -7,6 +7,7 @@
 -- and Noa with no request that counts this year (her requests were rejected).
 -- Tests 60 and up (Milestone 4) check submitting a request. Some of them first add data as the
 -- admin (a sell window, or an earlier request of Noa's); that is undone too.
+-- Tests 80 and up (Milestone 5) check a manager's decision, on a test request added the same way.
 
 -- Runs one statement as a user and undoes it. Returns 'ok:<first value>' or 'error:<message>'.
 -- p_setup: statements that run first as the admin, inside the same undo.
@@ -183,11 +184,48 @@ with
     (75, 'Fake annual days (60) are blocked', 'authenticated', 'noa.bendavid@flexication.test',
          'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, 60, 10, 20, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''noa.bendavid@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
          'error:%row-level security%', array[]::text[])
+  ),
+  -- Milestone 5: a manager's decision, as David. Each test first adds, as the admin, one request
+  -- from Omer named 'T5 Test' (pending in the open buy window unless the test says otherwise).
+  t5(n, test, role, email, sql, expected, setup) as (
+    values
+    (80, 'Manager approves a pending request addressed to him', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:1', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (81, 'Manager rejects with a comment, and the comment is kept', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''rejected'', manager_comment = ''Not this quarter'' where employee_name = ''T5 Test'' returning *) select max(manager_comment) from u',
+         'ok:Not this quarter', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (82, 'Second decision on a decided request is not recorded', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''rejected'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''approved'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (83, 'Decision in an ended window is not recorded', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.end_date < (now() at time zone ''Asia/Jerusalem'')::date order by w.id limit 1']),
+    (84, 'Manager cannot decide a request addressed to another manager', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''someone.else@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (85, 'decided_at is set by the database, not the browser', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''approved'', decided_at = ''2000-01-01'' where employee_name = ''T5 Test'' returning *) select bool_and(decided_at = now()) from u',
+         'ok:true', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (86, 'A comment on an approval is cleared', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''approved'', manager_comment = ''x'' where employee_name = ''T5 Test'' returning *) select bool_and(manager_comment is null) from u',
+         'ok:true', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (87, 'A comment over 500 characters is blocked', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''rejected'', manager_comment = repeat(''x'', 501) where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'error:%check constraint%', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (88, 'Manager cannot edit a pending request without deciding', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set manager_comment = ''x'', status = ''pending'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'error:%row-level security%', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (89, 'Employee cannot decide his own request', 'authenticated', 'omer.katz@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1'])
   )
 select n, test, case when actual like expected then 'PASS' else 'FAIL' end as result, actual, expected
 from (
   select t.n, t.test, t.expected, pg_temp.run_as(t.role, t.email, t.sql) as actual from t
   union all
   select t4.n, t4.test, t4.expected, pg_temp.run_as(t4.role, t4.email, t4.sql, t4.setup) from t4
+  union all
+  select t5.n, t5.test, t5.expected, pg_temp.run_as(t5.role, t5.email, t5.sql, t5.setup) from t5
 ) r
 order by n;

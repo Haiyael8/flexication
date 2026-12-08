@@ -153,6 +153,28 @@ revoke execute on function private.check_request_submit() from public, anon, aut
 create trigger requests_check_submit before insert on public.requests
   for each row execute function private.check_request_submit();
 
+-- A decision (a change of status) is stamped by the database: decided_at is now(), whatever the
+-- browser sent, and manager_comment is kept only on a rejection. (Milestone 5)
+create function private.stamp_request_decision() returns trigger
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status then
+    new.decided_at := case when new.status = 'pending' then null else now() end;
+    if new.status <> 'rejected' then
+      new.manager_comment := null;
+    end if;
+  else
+    new.decided_at := old.decided_at;
+  end if;
+  return new;
+end $$;
+
+revoke execute on function private.stamp_request_decision() from public, anon, authenticated;
+
+create trigger requests_stamp_decision before update on public.requests
+  for each row execute function private.stamp_request_decision();
+
 -- ===== Table grants =====
 alter table public.employees enable row level security;
 alter table public.windows   enable row level security;

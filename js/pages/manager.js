@@ -1,6 +1,6 @@
 import { initProtectedPage } from '../auth.js';
 import { sb } from '../data-source.js';
-import { todayIsrael } from '../../lib/rules.js';
+import { todayIsrael, decisionMessage } from '../../lib/rules.js';
 import { el, showMessage, formatDate, formatTimestamp, typeBadge, avatar } from '../ui.js';
 
 const ctx = await initProtectedPage('manager');
@@ -13,7 +13,7 @@ if (ctx) {
   async function load() {
     const { data, error } = await sb
       .from('requests')
-      .select('id, employee_name, created_at, days, senior_manager_email, windows!inner(type, end_date)')
+      .select('id, employee_name, employee_email, created_at, days, senior_manager_email, windows!inner(type, end_date)')
       .eq('status', 'pending');
     if (error) {
       showMessage(msg, error.message, 'error');
@@ -25,12 +25,13 @@ if (ctx) {
     document.getElementById('empty').hidden = pending.length > 0;
     for (const r of pending) {
       const mainRow = el('tr', {},
-          el('td', {}, el('div', { class: 'person' }, avatar(r.employee_name), el('span', { text: r.employee_name }))),
+          el('td', {}, el('div', { class: 'person' }, avatar(r.employee_name),
+            el('div', {}, el('div', { text: r.employee_name }), el('div', { class: 'small', text: r.employee_email })))),
           el('td', { text: formatTimestamp(r.created_at) }),
-          el('td', { text: r.senior_manager_email || '-' }),
           el('td', { text: formatDate(r.windows.end_date) }),
           el('td', { class: 'num', text: r.days }),
           el('td', {}, typeBadge(r.windows.type)),
+          el('td', { text: r.senior_manager_email || '-' }),
           el('td', {},
             el('div', { class: 'decision' },
               el('button', { type: 'button', class: 'btn btn-sm', 'aria-label': `Approve request from ${r.employee_name}`, onclick: () => decide(r, 'approved'), text: 'Approve' }),
@@ -44,7 +45,6 @@ if (ctx) {
     }
   }
 
-  // Conditional update: only a still-pending request is changed. 0 rows back = not recorded.
   function buildRejectRow(r) {
     const id = `comment-${r.id}`;
     const area = el('textarea', { id, rows: '3', maxlength: '500', placeholder: 'Optional. This text is included in the email to the employee.' });
@@ -67,19 +67,21 @@ if (ctx) {
     if (!row.hidden) row.querySelector('textarea').focus();
   }
 
+  // Conditional update: only a still-pending request is changed. 0 rows back = not recorded.
+  // decided_at is set by the database (trigger requests_stamp_decision), not by the browser.
+  // The emails are sent by n8n (W2), from a Supabase Database Webhook on this update.
   async function decide(request, status, comment = '') {
     const { data, error } = await sb
       .from('requests')
-      .update({ status, decided_at: new Date().toISOString(), ...(comment ? { manager_comment: comment } : {}) })
+      .update({ status, ...(comment ? { manager_comment: comment } : {}) })
       .eq('id', request.id)
       .eq('status', 'pending')
       .select();
     if (error) {
       showMessage(msg, error.message, 'error');
-    } else if (!data || data.length === 0) {
-      showMessage(msg, 'The decision was not recorded: the request was already decided or its window has ended.', 'error');
     } else {
-      showMessage(msg, `Request from ${request.employee_name} was ${status}. (In the full product the employee now gets an email${comment ? ' with your comments' : ''}.)`, 'ok');
+      const m = decisionMessage(request.employee_name, status, data);
+      showMessage(msg, m.text, m.kind);
     }
     await load();
   }

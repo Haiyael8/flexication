@@ -1,0 +1,173 @@
+{
+  "name": "Flexication W2 - decision email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "flexication-decision",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "f2b84f3e-4b73-40bf-bee0-5d6e31d16b81",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Continue only when a manager decides: status pending -> approved or rejected\n// (Supabase Database Webhook, UPDATE on public.requests). Other updates send nothing.\nconst body = $input.first().json.body || {};\nif (body.type !== 'UPDATE' || body.schema !== 'public' || body.table !== 'requests') return [];\nconst r = body.record || {}, old = body.old_record || {};\nif (old.status !== 'pending' || !['approved', 'rejected'].includes(r.status)) return [];\nreturn [{ json: { record: r } }];\n"
+      },
+      "id": "54cc837f-095b-4749-9b8b-90a54b125e44",
+      "name": "Check event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://cpucbosfcqwchpsskauf.supabase.co/rest/v1/windows?select=type,end_date&id=eq.' + $json.record.window_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "18b35dfa-e619-4c0f-bf46-7f46c9dbecdc",
+      "name": "Read window",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Test addresses: the only inboxes that may get an email.\n// Left: the address in Flexication. Right: a test inbox you control.\n// Anyone not in this list, or still set to REPLACE_WITH_TEST_INBOX, gets no email.\n// Before exporting this workflow to the public repo, set the right side back to REPLACE_WITH_TEST_INBOX.\nconst TEST_ADDRESSES = {\n  'david.levy@flexication.test': 'REPLACE_WITH_TEST_INBOX',\n  'noa.bendavid@flexication.test': 'REPLACE_WITH_TEST_INBOX',\n  'maya.cohen@flexication.test': 'REPLACE_WITH_TEST_INBOX',\n  'omer.katz@flexication.test': 'REPLACE_WITH_TEST_INBOX',\n  'dana.hr@flexication.test': 'REPLACE_WITH_TEST_INBOX',\n};\nreturn [{ json: { map: TEST_ADDRESSES } }];\n"
+      },
+      "id": "4255241d-95b3-429c-aacd-1467551121df",
+      "name": "Test addresses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function testInbox(address) {\n  const map = $('Test addresses').first().json.map || {};\n  const inbox = map[String(address || '').toLowerCase()];\n  return inbox && !inbox.startsWith('REPLACE') ? inbox : null;\n}\nfunction requestNumber(id) { return 'FLX-' + String(id).padStart(6, '0'); }\nfunction formatDate(iso) {\n  const [y, m, d] = String(iso).split('-').map(Number);\n  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];\n  return `${String(d).padStart(2, '0')} ${months[m - 1]} ${y}`;\n}\nfunction typeText(t) { return t === 'sell' ? 'Sell' : 'Buy'; }\n\nconst r = $('Check event').first().json.record;\nconst win = $('Read window').first().json;\nconst num = requestNumber(r.id);\nconst rejected = r.status === 'rejected';\nconst details = [\n  `Request number: ${num}`,\n  `Request type: ${typeText(win.type)}`,\n  `Days: ${r.days}`,\n  `Status: ${rejected ? 'Rejected' : 'Approved'}`,\n];\nif (rejected && r.manager_comment) details.push(`Manager comments: ${r.manager_comment}`);\n\nconst emails = [];\nconst employee = testInbox(r.employee_email);\nif (employee) {\n  emails.push({ to: employee, subject: `Flexication: your request ${num} was ${rejected ? 'rejected' : 'approved'}`,\n    message: [`Hello ${r.employee_name},`, '', `Your Flexication request was ${rejected ? 'rejected' : 'approved'}.`, '', ...details,\n      '', rejected ? 'A rejected request does not count toward the once-a-year limit.' : 'The change will appear on your payslip.'].join('\\n') });\n}\nif (rejected) {\n  const manager = testInbox(r.manager_email);\n  if (manager) {\n    emails.push({ to: manager, subject: `Flexication: you rejected request ${num} from ${r.employee_name}`,\n      message: [`You rejected a Flexication request from ${r.employee_name}.`, '', ...details].join('\\n') });\n  }\n}\nreturn emails.map((e) => ({ json: e }));\n"
+      },
+      "id": "38e64865-0b3c-4532-aa82-7d5e2d94f862",
+      "name": "Build email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c807d501-3712-4692-bb5d-be219a0b77c2",
+      "name": "Send email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## W2: decision\nSupabase webhook requests_update (UPDATE on public.requests). Only pending -> approved/rejected.\nEmail to the employee; on a rejection also to the manager.\n\nCredentials to choose after import (never stored in this file):\n- Webhook: Header Auth, name x-webhook-secret (same value as in the Supabase webhook)\n- Read window: Header Auth, name apikey, value = Supabase Secret key\n- Send email: Gmail OAuth2\nFill the test inboxes in \"Test addresses\". See n8n/README.md.",
+        "width": 700,
+        "height": 220
+      },
+      "id": "dae0d893-8391-46fe-b071-9ed32ff9c55b",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check event": {
+      "main": [
+        [
+          {
+            "node": "Read window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read window": {
+      "main": [
+        [
+          {
+            "node": "Test addresses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test addresses": {
+      "main": [
+        [
+          {
+            "node": "Build email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build email": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem"
+  },
+  "pinData": {}
+}

@@ -346,6 +346,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 | עובד מגיש רק עבור עצמו, והזכאות והשם תואמים לטבלת העובדים | `requests_insert` |
 | מנהל מחליט רק על בקשה ממתינה שמיועדת לו, ורק עד תאריך הסיום של החלון | `requests_update_manager` |
 | מנהל משנה רק `status`, `decided_at` ו-`manager_comment` | הרשאות עמודה (`grant update (status, decided_at, manager_comment)`) |
+| `decided_at` נקבע במסד בכל שינוי סטטוס, והערת המנהל נשמרת רק בדחייה (מיילסטון 5) | טריגר `requests_stamp_decision` |
 | הצהרה חובה, ימים מנוצלים לא גדולים מהזכאות | `check` |
 
 ### 3.6 נתוני דמה
@@ -514,6 +515,8 @@ create policy requests_update_hr on public.requests for update to authenticated
 
 ### 6.4 אוטומציות n8n
 כל המיילים נשלחים מחשבון Gmail אחד, ורק לכתובות בדיקה. כל Workflow בודק ב-Node של תנאי שהנמען נמצא ברשימת כתובות הבדיקה (קבועה ב-Node של Set), ורק אז שולח.
+
+**עדכון מיילסטון 5 (8.12.2026):** רשימת כתובות הבדיקה היא מפה ב-Node "Test addresses" (Code): כתובת במערכת (`...@flexication.test`) ← תיבת בדיקה. כתובות המערכת ב-Supabase לא משתנות, והתיבות האמיתיות נשמרות רק ב-n8n. מי שלא במפה לא מקבל מייל. הקבצים וההגדרה: `n8n/README.md`.
 
 **שני Database Webhooks** (מוגדרים בדשבורד של Supabase, לא בקוד, כדי שהסוד לא ייכנס לריפו):
 | Webhook | טבלה ואירוע | יעד | כותרות |

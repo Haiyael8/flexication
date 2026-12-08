@@ -3,6 +3,7 @@ import { calcEligibility, validateUsedDays, rangeText } from '../lib/eligibility
 import { dayValueGross, totalEstimate, monthlyDeduction, dayValueNet, validateSimulator } from '../lib/pricing.js';
 import {
   isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem, submitErrorText, managerEmailProblem, SUBMIT_REASONS,
+  decisionMessage,
 } from '../lib/rules.js';
 import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS } from '../js/csv.js';
 import { readFileSync } from 'node:fs';
@@ -143,6 +144,12 @@ check('manager email ok', managerEmailProblem(' David.Levy@flexication.test ', m
 check('manager email invalid', managerEmailProblem('david', me, true), 'Enter a valid email address.');
 check('manager cannot be me', managerEmailProblem('Noa.BenDavid@flexication.test', me, true).startsWith('This is your own email'), true);
 check('additional manager cannot be me', managerEmailProblem(me, me, false).startsWith('This is your own email'), true);
+
+// Manager decision messages (Milestone 5).
+check('decision not recorded (0 rows)', decisionMessage('Noa', 'approved', []).kind, 'error');
+check('decision not recorded text', decisionMessage('Noa', 'rejected', null).text.startsWith('The decision was not recorded'), true);
+check('approve message', decisionMessage('Noa', 'approved', [{}]), { kind: 'ok', text: 'Request from Noa was approved. The employee will get an email.' });
+check('reject message mentions both emails', decisionMessage('Noa', 'rejected', [{}]).text, 'Request from Noa was rejected. You and the employee will get an email.');
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);
