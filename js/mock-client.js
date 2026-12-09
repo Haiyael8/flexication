@@ -219,7 +219,6 @@ class Query {
   }
 
   checkNewRequest(db, user, today, r) {
-    if (user.role !== 'employee') return err('Only employees can submit requests.');
     if (r.employee_email !== user.email) return err('You can only submit a request for yourself.');
     if (r.employee_name !== user.full_name || r.annual_days !== user.annual_days) {
       return err('Your details do not match the employee list.');
@@ -286,7 +285,7 @@ class Query {
     let rows = db.requests.filter((r) => canRead('requests', r, user));
     for (const [c, v] of this.filters) rows = rows.filter((r) => r[c] === v);
     rows = rows.filter((r) => {
-      if (user.role === 'hr') return true;
+      if (user.role === 'hr') return r.employee_email !== user.email; // HR cannot change her own request
       const win = db.windows.find((w) => w.id === r.window_id);
       return (
         user.role === 'manager' &&

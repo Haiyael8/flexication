@@ -220,10 +220,10 @@ create policy requests_select on public.requests for select to authenticated
     or (select private.my_role()) = 'hr'
   );
 
--- requests: submit by an employee
+-- requests: submit by an employee (a manager or HR may also submit for themselves)
 create policy requests_insert on public.requests for insert to authenticated
   with check (
-    (select private.my_role()) = 'employee'
+    (select private.my_role()) in ('employee', 'manager', 'hr')
     and employee_email = lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and decided_at is null
@@ -257,7 +257,7 @@ create policy requests_update_manager on public.requests for update to authentic
   )
   with check (status in ('approved', 'rejected'));
 
--- requests: status change by HR
+-- requests: status change by HR (not on her own request)
 create policy requests_update_hr on public.requests for update to authenticated
-  using ((select private.my_role()) = 'hr')
-  with check ((select private.my_role()) = 'hr');
+  using ((select private.my_role()) = 'hr' and employee_email <> lower((select auth.jwt() ->> 'email')))
+  with check ((select private.my_role()) = 'hr' and employee_email <> lower((select auth.jwt() ->> 'email')));

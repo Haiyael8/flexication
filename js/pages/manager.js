@@ -14,7 +14,8 @@ if (ctx) {
     const { data, error } = await sb
       .from('requests')
       .select('id, employee_name, employee_email, created_at, days, senior_manager_email, windows!inner(type, end_date)')
-      .eq('status', 'pending');
+      .eq('status', 'pending')
+      .eq('manager_email', ctx.profile.email); // a manager also sees his own request, which he cannot decide
     if (error) {
       showMessage(msg, error.message, 'error');
       return;

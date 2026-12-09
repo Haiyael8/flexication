@@ -99,7 +99,7 @@ with
          $q$insert into public.windows (type, start_date, end_date) values ('sell', '2099-03-01', '2099-03-10') returning id$q$, 'error:%row-level security%'),
     (34, 'Manager cannot change days in a request', 'authenticated', 'david.levy@flexication.test',
          'update public.requests set days = 1 returning id', 'error:permission denied%'),
-    (35, 'Manager cannot submit a request', 'authenticated', 'david.levy@flexication.test',
+    (35, 'Manager cannot submit a request for someone else', 'authenticated', 'david.levy@flexication.test',
          req.open_sql, 'error:%row-level security%'),
     -- HR (Dana)
     (40, 'HR sees all employees', 'authenticated', 'dana.hr@flexication.test',
@@ -228,7 +228,23 @@ with
          'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''approved'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
     (92, 'Manager cannot read a request addressed to another manager', 'authenticated', 'david.levy@flexication.test',
          'select count(*) from public.requests r join public.windows w on w.id = r.window_id where r.employee_name = ''T5 Test'' and w.type is not null',
-         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''someone.else@flexication.test'', true, ''approved'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1'])
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''someone.else@flexication.test'', true, ''approved'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    -- Milestone 6.1: managers and HR are employees too.
+    (93, 'A manager submits a request for himself', 'authenticated', 'david.levy@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''dana.hr@flexication.test'', true from public.windows w join public.employees e on e.email = ''david.levy@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'ok:%', array[]::text[]),
+    (94, 'HR submits a request for herself', 'authenticated', 'dana.hr@flexication.test',
+         'insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted) select w.id, w.window_year, e.email, e.full_name, e.annual_days, 10, 2, ''david.levy@flexication.test'', true from public.windows w join public.employees e on e.email = ''dana.hr@flexication.test'' where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1 returning id',
+         'ok:%', array[]::text[]),
+    (95, 'HR cannot approve her own request', 'authenticated', 'dana.hr@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''dana.hr@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (96, 'HR still changes the status of someone else''s request', 'authenticated', 'dana.hr@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:1', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''omer.katz@flexication.test'', ''T5 Test'', 20, 0, 1, ''david.levy@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1']),
+    (97, 'A manager cannot decide his own request', 'authenticated', 'david.levy@flexication.test',
+         'with u as (update public.requests set status = ''approved'' where employee_name = ''T5 Test'' returning *) select count(*) from u',
+         'ok:0', array['insert into public.requests (window_id, request_year, employee_email, employee_name, annual_days, used_days, days, manager_email, declaration_accepted, status) select w.id, w.window_year, ''david.levy@flexication.test'', ''T5 Test'', 20, 0, 1, ''dana.hr@flexication.test'', true, ''pending'' from public.windows w where w.type = ''buy'' and (now() at time zone ''Asia/Jerusalem'')::date between w.start_date and w.end_date order by w.id limit 1'])
   )
 select n, test, case when actual like expected then 'PASS' else 'FAIL' end as result, actual, expected
 from (

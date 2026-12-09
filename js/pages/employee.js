@@ -93,7 +93,7 @@ function setError(inputId, text) {
 }
 
 async function main() {
-  const ctx = await initProtectedPage('employee');
+  const ctx = await initProtectedPage();
   if (!ctx) return;
   const { profile } = ctx;
   const annual = profile.annual_days;
@@ -111,7 +111,7 @@ async function main() {
   const today = todayIsrael();
   const [winRes, reqRes] = await Promise.all([
     sb.from('windows').select('*').order('start_date'),
-    sb.from('requests').select('*').order('created_at', { ascending: false }),
+    sb.from('requests').select('*').eq('employee_email', profile.email).order('created_at', { ascending: false }),
   ]);
   const windows = winRes.data || [];
   let requests = reqRes.data || [];
@@ -441,7 +441,7 @@ async function main() {
     }
     $('submit').disabled = true;
     // A request may have been sent from another tab since this page opened: show it instead.
-    const latest = await sb.from('requests').select('*').order('created_at', { ascending: false });
+    const latest = await sb.from('requests').select('*').eq('employee_email', profile.email).order('created_at', { ascending: false });
     if (!latest.error) {
       requests = latest.data || [];
       const already = requests.find((r) => isCounted(r, winOf(r), today));
@@ -471,7 +471,7 @@ async function main() {
       $('submit').disabled = false;
       return;
     }
-    const fresh = await sb.from('requests').select('*').order('created_at', { ascending: false });
+    const fresh = await sb.from('requests').select('*').eq('employee_email', profile.email).order('created_at', { ascending: false });
     requests = fresh.data || [];
     const counted = requests.find((r) => isCounted(r, winOf(r), today));
     showSummary(counted || requests[0]);

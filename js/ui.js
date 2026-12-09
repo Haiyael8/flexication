@@ -60,10 +60,19 @@ export function renderHeader(headerEl, profile, onSignOut) {
   headerEl.textContent = '';
   headerEl.append(el('a', { class: 'brand', href: 'index.html', text: 'Flexication' }));
   if (!profile) return;
+  // Managers and HR are employees too: a link between their own screen and the request screen.
+  const here = window.location.pathname.split('/').pop() || 'index.html';
+  const links = [];
+  if (profile.role === 'manager' || profile.role === 'hr') {
+    const home = profile.role === 'hr' ? ['hr.html', 'HR administration'] : ['manager.html', 'Approvals'];
+    const target = here === 'employee.html' ? home : ['employee.html', 'My request'];
+    links.push(el('a', { class: 'header-link', href: target[0], text: target[1] }));
+  }
   headerEl.append(
     el(
       'div',
       { class: 'user-area' },
+      ...links,
       el('span', { class: 'user-name' }, icon('user'), profile.full_name),
       el('span', { class: 'role-badge', text: profile.role === 'hr' ? 'HR' : profile.role }),
       el('button', { type: 'button', class: 'btn btn-outline', onclick: onSignOut, text: 'Sign out' }),

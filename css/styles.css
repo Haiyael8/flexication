@@ -585,3 +585,7 @@ table.slip tr.hl th, table.slip tr.hl td { background: #FEF3C7; color: #78350F; 
 .demo-toggle { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 0 0 4px; font-size: 13px; color: var(--slate); cursor: pointer; }
 .demo-toggle input { width: 16px; height: 16px; margin: 0; }
 .ai-card.demo h2::after { content: 'Demo'; margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--sand); color: var(--graphite); font-size: 14px; font-weight: 600; vertical-align: middle; }
+
+/* ----- Milestone 6.1: link between a manager's or HR's own screen and the request screen ----- */
+.app-header .header-link { color: #fff; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.app-header .header-link:hover { text-decoration-thickness: 2px; }
