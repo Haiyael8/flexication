@@ -64,6 +64,12 @@ export function validateEmployeeRows(rows, headers, { currentEmail = '' } = {}) 
   return { valid, rejected };
 }
 
+// Text that starts with = + - @ (or a tab/CR) is read as a formula by Excel. A leading ' makes it plain text.
+export const neutralizeFormula = (v) => {
+  const s = String(v ?? '');
+  return '=+-@\t\r'.includes(s.charAt(0)) && s !== '' ? "'" + s : s;
+};
+
 const csvCell = (v) => {
   const s = String(v ?? '');
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -75,7 +81,7 @@ export function buildPayrollCsv(rows) {
   const lines = rows.map((r) => {
     const type = r.windows.type;
     const daysSigned = type === 'buy' ? r.days : -r.days;
-    return [requestNumber(r.id), r.employee_email, type, daysSigned]
+    return [requestNumber(r.id), neutralizeFormula(r.employee_email), type, daysSigned]
       .map(csvCell)
       .join(',');
   });

@@ -83,6 +83,14 @@
           <select id="r-window"></select>
         </div>
         <p id="report-count" class="small" aria-live="polite"></p>
+        <div class="table-wrap" id="report-preview-wrap" hidden>
+          <table class="compact">
+            <caption class="sr-only">Rows in the Payroll report</caption>
+            <thead><tr><th scope="col">request_id</th><th scope="col">employee_email</th><th scope="col">request_type</th><th scope="col" class="num">days_signed</th></tr></thead>
+            <tbody id="report-preview"></tbody>
+          </table>
+        </div>
+        <p class="small" style="margin-top:12px">The file opens in Excel with correct text. Buy days are shown with +, Sell days with -.</p>
         <button class="btn" id="download" type="button">Download CSV</button>
         <div id="msg-report" class="message" role="status" aria-live="polite"></div>
       </section>

@@ -176,6 +176,18 @@ if (ctx) {
   function updateReportCount() {
     const n = reportRows().length;
     $('report-count').textContent = `${n} approved ${n === 1 ? 'request' : 'requests'} in this report.`;
+    const body = $('report-preview');
+    body.textContent = '';
+    for (const r of reportRows()) {
+      const signed = r.windows.type === 'buy' ? r.days : -r.days;
+      body.append(el('tr', {},
+        cell(requestNumber(r.id)),
+        cell(r.employee_email),
+        el('td', {}, typeBadge(r.windows.type)),
+        cell(`${signed > 0 ? '+' : '-'}${Math.abs(signed)}`, 'num'),
+      ));
+    }
+    $('report-preview-wrap').hidden = n === 0;
   }
   $('r-window').addEventListener('change', updateReportCount);
   $('download').addEventListener('click', () => {

@@ -5,7 +5,7 @@ import {
   isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem, submitErrorText, managerEmailProblem, SUBMIT_REASONS,
   decisionMessage,
 } from '../lib/rules.js';
-import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS } from '../js/csv.js';
+import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS, buildPayrollCsv, neutralizeFormula } from '../js/csv.js';
 import { readFileSync } from 'node:fs';
 import { buildFacts, buildSystemInstruction, buildInput } from '../lib/ai-prompt.js';
 import { validateAskInput, validateModelOutput, allowedNumbers, numbersIn } from '../lib/ai-validate.js';
@@ -150,6 +150,26 @@ check('decision not recorded (0 rows)', decisionMessage('Noa', 'approved', []).k
 check('decision not recorded text', decisionMessage('Noa', 'rejected', null).text.startsWith('The decision was not recorded'), true);
 check('approve message', decisionMessage('Noa', 'approved', [{}]), { kind: 'ok', text: 'Request from Noa was approved. The employee will get an email.' });
 check('reject message mentions both emails', decisionMessage('Noa', 'rejected', [{}]).text, 'Request from Noa was rejected. You and the employee will get an email.');
+
+// Payroll report (Milestone 6).
+const pr = buildPayrollCsv([
+  { id: 123, employee_email: 'noa@flexication.test', days: 5, windows: { type: 'buy' } },
+  { id: 7, employee_email: 'omer@flexication.test', days: 3, windows: { type: 'sell' } },
+]);
+const prLines = pr.slice(1).split('\r\n');
+const oneRow = (email, days, type) => buildPayrollCsv([{ id: 1, employee_email: email, days, windows: { type } }]);
+check('report starts with a BOM', pr.charCodeAt(0), 0xFEFF);
+check('report header', prLines[0], 'request_id,employee_email,request_type,days_signed');
+check('buy has positive days', prLines[1], 'FLX-000123,noa@flexication.test,buy,5');
+check('sell has negative days', prLines[2], 'FLX-000007,omer@flexication.test,sell,-3');
+check('report has no amount column', /amount|gross|total/i.test(prLines[0]), false);
+check('report uses CRLF and ends with a line break', pr.endsWith('\r\n') && prLines.length === 4 && prLines[3] === '', true);
+check('empty report has only the header', buildPayrollCsv([]).slice(1), 'request_id,employee_email,request_type,days_signed\r\n');
+check('email with a comma is quoted', oneRow('a,b@x.test', 1, 'buy').includes('"a,b@x.test"'), true);
+check('formula-looking text is neutralized', neutralizeFormula('=1+1'), "'=1+1");
+check('formula-looking email in the report', oneRow('=cmd@x.test', 1, 'buy').includes("'=cmd@x.test"), true);
+check('normal text is unchanged', neutralizeFormula('noa@flexication.test'), 'noa@flexication.test');
+check('negative days stay numeric in the report', oneRow('x@y.test', 2, 'sell').includes(',sell,-2'), true);
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);
