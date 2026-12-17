@@ -68,18 +68,17 @@
         <section id="screen-options" hidden>
           <h1 id="h-options" tabindex="-1">Your options</h1>
           <div class="options-layout">
-            <nav class="help-banner" aria-label="Helpful information">
-              <h2>Helpful information</h2>
-              <button class="help-link" type="button" data-help="payslip"><span class="icon-circle small-circle" data-icon="user"></span>My payslip</button>
-              <button class="help-link" type="button" data-help="example"><span class="icon-circle small-circle blue" data-icon="doc"></span>Payslip example</button>
-              <button class="help-link" type="button" data-help="policy"><span class="icon-circle small-circle" data-icon="info"></span>Vacation days general policy</button>
-            </nav>
             <div class="options-main">
               <div class="card">
                 <div class="field" style="margin-bottom:0">
                   <label for="used">Enter the number of days you already used this year <span class="tip" tabindex="0" role="img" aria-label="As shown on your last payslip" data-tip="As shown on your last payslip" data-icon="info"></span></label>
                   <input id="used" type="text" inputmode="numeric" autocomplete="off" title="As shown on your last payslip" aria-describedby="annual-note used-error">
                   <p class="annual" id="annual-note"></p>
+                  <p class="help-inline">Not sure? Check
+                    <button class="help-link" type="button" data-help="payslip" aria-haspopup="dialog" data-icon-after="open">My payslip</button><span aria-hidden="true">&middot;</span>
+                    <button class="help-link" type="button" data-help="example" aria-haspopup="dialog" data-icon-after="open">Payslip example</button><span aria-hidden="true">&middot;</span>
+                    <button class="help-link" type="button" data-help="policy" aria-haspopup="dialog" data-icon-after="open">Vacation days general policy</button>
+                  </p>
                   <p class="error-text" id="used-error"></p>
                 </div>
               </div>
@@ -193,7 +192,10 @@
             </div>
           </div>
           <div class="field">
-            <label for="tax">Income tax bracket <span class="tip" tabindex="0" role="img" aria-label="Select your income tax bracket as shown on your payslip." data-tip="Select your income tax bracket as shown on your payslip." data-icon="info"></span></label>
+            <div class="label-row">
+              <label for="tax">Income tax bracket <span class="tip" tabindex="0" role="img" aria-label="Select your income tax bracket as shown on your payslip." data-tip="Select your income tax bracket as shown on your payslip." data-icon="info"></span></label>
+              <button class="help-link" type="button" data-help="example" aria-haspopup="dialog" data-icon-after="open">Payslip example</button>
+            </div>
             <select id="tax" title="Select your income tax bracket as shown on your payslip." aria-describedby="tax-error">
               <option value="">Select bracket</option>
               <option value="10">10%</option>

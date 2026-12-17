@@ -542,18 +542,15 @@ h1[tabindex="-1"]:focus, h1[tabindex="-1"]:focus-visible { outline: none; }
 .summary-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 /* ===== v15: help banner, buttons beside the icons, bigger beach photo, help dialog ===== */
-.options-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; align-items: stretch; }
 .options-main > * + * { margin-top: 16px; }
-.help-banner {
-  display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--soft-blue);
-  border: 1px solid #BFE3F7; border-radius: var(--radius);
-}
-.help-banner h2 { font-size: 19px; margin: 0 0 4px; }
+/* help links under the days field: plain text links that open a window, not tabs */
+.help-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 0; font-size: 16px; color: var(--slate); }
 .help-link {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid #DCEEFA;
-  background: #fff; border-radius: 12px; font: inherit; font-weight: 500; color: var(--ocean-dark); cursor: pointer; line-height: 1.25;
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; font-weight: 500;
+  color: var(--ocean-dark); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
-.help-link:hover { background: #F3FAFE; border-color: var(--ocean); }
+.help-link:hover { text-decoration-thickness: 2px; }
+.help-link .icon { width: 15px; height: 15px; }
 
 .choice-top { display: flex; align-items: center; gap: 14px; }
 .choice-top .icon-circle { width: 52px; height: 52px; }
@@ -592,3 +589,7 @@ table.slip tr.hl th, table.slip tr.hl td { background: #FEF3C7; color: #78350F; 
 
 /* ===== v14: on "Your options" the open panels sit at the top right, below the header ===== */
 .work-layout.floating.panels-top .side-col { top: 84px; bottom: auto; max-height: calc(100vh - 100px); }
+
+/* a label with a help link on the same line (simulator: tax bracket) */
+.label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.label-row .help-link { font-size: 15px; }
