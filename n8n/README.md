@@ -67,3 +67,9 @@ Database > Webhooks (אם מתבקש: Enable webhooks). ליצור שניים:
 - **403 ב-Webhook:** הסוד או שם הכותרת לא זהים ב-Supabase וב-n8n.
 - **401 ב-"Read window":** המפתח שגוי. אם מפתח `sb_secret_...` לא מתקבל רק ב-`apikey`, להוסיף ל-Credential גם כותרת `Authorization: Bearer <המפתח>` (ב-Custom Auth), ולעדכן את המדריך.
 - **Gmail לא שולח:** לחבר מחדש את ה-Credential (Sign in with Google).
+
+## עדכון workflow קיים (בלי ייבוא מחדש)
+המיילים נשלחים כ-HTML בעיצוב של Flexication: באנר Ocean, תגית סטטוס צבעונית, כרטיס פרטים, הערת מנהל בתיבה בצבע Sand וכפתור. כדי לעדכן workflow שכבר מותקן ב-n8n, בלי לבחור שוב חיבורים ובלי למלא שוב את Test addresses:
+1. בצומת **Build email**: מסמנים את כל הקוד (Ctrl+A) ומדביקים את הקוד מהצומת באותו שם בקובץ ה-JSON המעודכן.
+2. בצומת **Send email**: משנים את **Email Type** ל-**HTML**, ובשדה **Message** כותבים `{{ $json.html }}`.
+3. לוחצים **Publish**.

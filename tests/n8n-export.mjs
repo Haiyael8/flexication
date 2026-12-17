@@ -70,8 +70,17 @@ let out = run(w1, ev('INSERT', rec), win, inboxes);
 check('W1: one email to the manager test inbox', out.map((e) => e.to), ['inbox-david']);
 check('W1: subject', out[0].subject, 'Flexication: new request FLX-000042 from Noa Ben David');
 for (const part of ['Requester: Noa Ben David', 'Days: 5', 'Request type: Buy', 'Approval due: 31 Dec 2026', 'manager.html']) {
-  check(`W1: body has "${part}"`, out[0].message.includes(part), true);
+  check(`W1: text has "${part}"`, out[0].text.includes(part), true);
 }
+// HTML version: brand layout, status badge, button, and escaped database values
+const html = out[0].html;
+check('W1 html: starts as an HTML document', html.startsWith('<!doctype html>'), true);
+check('W1 html: Ocean header and brand name', html.includes('background:#0E7490') && html.includes('>Flexication<'), true);
+check('W1 html: pending badge', html.includes('Waiting for your approval'), true);
+check('W1 html: button to the manager screen', html.includes('href="https://haiyael8.github.io/flexication/manager.html"'), true);
+check('W1 html: 600px table layout, no <style> block', html.includes('max-width:600px') && !html.includes('<style'), true);
+const evil = run(w1, ev('INSERT', { ...rec, employee_name: '<script>x</script> & Co' }), win, inboxes)[0].html;
+check('W1 html: names are escaped', evil.includes('&lt;script&gt;x&lt;/script&gt; &amp; Co') && !evil.includes('<script>'), true);
 check('W1: manager not in the list -> no email', run(w1, ev('INSERT', { ...rec, manager_email: 'boss@company.com' }), win, inboxes), []);
 check('W1: placeholder inbox -> no email', run(w1, ev('INSERT', { ...rec, manager_email: 'maya.cohen@flexication.test' }), win, inboxes), []);
 check('W1: UPDATE event is ignored', run(w1, ev('UPDATE', rec, rec), win, inboxes), []);
@@ -83,11 +92,20 @@ const rejected = { ...rec, status: 'rejected', manager_comment: 'Not this quarte
 out = run(w2, ev('UPDATE', approved, rec), win, inboxes);
 check('W2 approve: email only to the employee', out.map((e) => e.to), ['inbox-noa']);
 check('W2 approve: subject', out[0].subject, 'Flexication: your request FLX-000042 was approved');
+check('W2 approve buy: deduction note', out[0].text.includes('The Buy cost deduction will come out of your salary over 5 monthly payslips.'), true);
+check('W2 approve sell: December payment note',
+  run(w2, ev('UPDATE', approved, rec), { ...win, type: 'sell' }, inboxes)[0].text.includes('You will get the Sell Payment in your December payslip.'), true);
+check('W2 approve html: no button', out[0].html.includes('&rarr;</a>') || out[0].text.includes('Open Flexication'), false);
+check('W2 approve html: green Approved badge', out[0].html.includes('background:#CCFBF1') && out[0].html.includes('>Approved<'), true);
 out = run(w2, ev('UPDATE', rejected, rec), win, inboxes);
 check('W2 reject: employee and manager', out.map((e) => e.to), ['inbox-noa', 'inbox-david']);
-check('W2 reject: comment in both emails', out.every((e) => e.message.includes('Manager comments: Not this quarter')), true);
+check('W2 reject html: red Rejected badge in both', out.every((e) => e.html.includes('background:#FEE2E2')), true);
+check('W2 reject html: manager email has no button', out[1].html.includes('&rarr;</a>'), false);
+check('W2 reject html: employee email has the Open Flexication button', out[0].html.includes('Open Flexication &rarr;</a>'), true);
+check('W2 reject: comment in both emails', out.every((e) => e.text.includes('Manager comments: Not this quarter')), true);
+check('W2 reject: comment box in both HTML emails', out.every((e) => e.html.includes('Manager comments') && e.html.includes('Not this quarter')), true);
 out = run(w2, ev('UPDATE', { ...rejected, manager_comment: null }, rec), win, inboxes);
-check('W2 reject without comment: no comment line', out.some((e) => e.message.includes('Manager comments')), false);
+check('W2 reject without comment: no comment line', out.some((e) => e.text.includes('Manager comments') || e.html.includes('Manager comments')), false);
 check('W2: decided -> decided (HR change) sends nothing', run(w2, ev('UPDATE', rejected, approved), win, inboxes), []);
 check('W2: pending -> pending sends nothing', run(w2, ev('UPDATE', rec, rec), win, inboxes), []);
 check('W2: INSERT is ignored', run(w2, ev('INSERT', rec), win, inboxes), []);
