@@ -47,12 +47,12 @@
 | דפדפן | Supabase | `supabase-js`, קריאות Data API | משתמש מחובר (JWT) + מפתח Publishable |
 | דפדפן | `/api/ask` ב-Vercel | `fetch`, JSON | כותרת Authorization עם ה-JWT של המשתמש |
 | `/api/ask` | Supabase Auth | בדיקת ה-JWT | מפתח Publishable (ציבורי) |
-| `/api/ask` | Gemini | HTTPS | מפתח Gemini ממשתנה סביבה |
+| `/api/ask` | OpenAI (או Gemini כגיבוי) | HTTPS | מפתח OpenAI (או Gemini) ממשתנה סביבה |
 | Supabase | n8n | Database Webhook | כותרת סוד משותף |
 | n8n | Supabase | Node של Supabase | מפתח Secret ב-Credentials של n8n |
 | n8n | Gmail | OAuth | Credentials של n8n |
 
-הדפדפן לא פונה ל-Gemini, ל-n8n או ל-Gmail לעולם.
+הדפדפן לא פונה ל-OpenAI, ל-Gemini, ל-n8n או ל-Gmail לעולם.
 
 ## 2. צד לקוח
 
@@ -391,7 +391,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 1. העובד מזין "ניצל השנה" והזכאות מחושבת בדפדפן ומוצגת.
 2. הדפדפן שולח ל-`/api/ask` את ההודעות שנכתבו עד כה.
 3. הפונקציה מאמתת את המשתמש, מחשבת שוב את הזכאות מאותו קוד, ובונה את הפרומפט.
-4. Gemini מחזיר JSON במבנה קבוע. הפונקציה בודקת אותו ומחזירה לדפדפן.
+4. המודל (OpenAI, או Gemini כגיבוי) מחזיר JSON במבנה קבוע. הפונקציה בודקת אותו ומחזירה לדפדפן.
 5. הדפדפן מציג את ההסבר, ואם `used_days_mentioned` שונה מהשדה, מציג אזהרה.
 
 ### 5.3 חוזה הפונקציה
@@ -434,7 +434,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 
 ### 5.4 מה נשלח למודל, ומה לא
 **נשלח:** נוסח המדיניות (מ-`data/policy.json`), העובדות המחושבות (`annual_days`, `used_days`, `remaining`, `maxBuy`, `maxSell`), ואת הודעות העובד.
-**לא נשלח:** שם, אימייל, שכר, אחוז משרה ואחוז מס. הם נשארים בדפדפן. הנחיה בממשק: "אל תכתוב פרטים מזהים". בקורס, נתוני דמה בלבד (הסיבה: Gemini החינמי משתמש בתוכן לשיפור המוצרים).
+**לא נשלח:** שם, אימייל, שכר, אחוז משרה ואחוז מס. הם נשארים בדפדפן. הנחיה בממשק: "אל תכתוב פרטים מזהים". בקורס, נתוני דמה בלבד (הסיבה המקורית: Gemini החינמי משתמש בתוכן לשיפור המוצרים. הכלל נשאר גם עם OpenAI).
 
 ### 5.5 הפרומפט
 ההוראות המערכתיות (`system_instruction`) כוללות, לפי הסדר:
@@ -450,7 +450,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 הודעות העובד נשלחות כתוכן נפרד, ולא משורשרות להוראות המערכת. הוראות בתוך הודעת עובד אינן מחייבות את המודל.
 
 ### 5.6 פלט במבנה קבוע
-סכמת JSON שמועברת למודל לפי [תיעוד הפלט המובנה של Gemini](https://ai.google.dev/gemini-api/docs/structured-output) (יש להעתיק את שמות הפרמטרים מהדף בזמן הבנייה):
+סכמת JSON שמועברת למודל. ב-OpenAI: `response_format` מסוג `json_schema` עם `strict: true` ב-Chat Completions. ב-Gemini: לפי [תיעוד הפלט המובנה של Gemini](https://ai.google.dev/gemini-api/docs/structured-output).
 
 | שדה | סוג | הערות |
 |---|---|---|
@@ -472,8 +472,9 @@ create policy requests_update_hr on public.requests for update to authenticated
 - מגבלות קלט: עד 6 הודעות, עד 500 תווים להודעה, `annual_days` ו-`used_days` שלמים, `used_days <= annual_days`, וגוף בקשה קטן.
 - פסק זמן של 20 שניות לקריאה למודל.
 - אף שגיאה גולמית של הספק לא חוזרת לדפדפן, והמפתח לא נכתב ללוג.
-- שם הדגם נקרא מ-`GEMINI_MODEL` (ברירת מחדל `gemini-3.6-flash`; `gemini-3.8-flash` החזיר 503 מעומס ב-7.12.2026).
-- הקריאה ל-Gemini עטופה בפונקציה אחת (`callModel`), כדי שאפשר יהיה להחליף כתובת או דגם בנקודה אחת. [התיעוד](https://ai.google.dev/gemini-api/docs/text-generation) מציג כתובת `/v1beta/interactions`. יש לקרוא אותו בזמן הבנייה.
+- **ספק:** מ-17.12.2026, כשמוגדר `OPENAI_API_KEY` הפונקציה פונה ל-OpenAI (`https://api.openai.com/v1/chat/completions`). בלעדיו היא פונה ל-Gemini (`/v1beta/interactions`).
+- שם הדגם נקרא מ-`OPENAI_MODEL` (ברירת מחדל `gpt-6.1-terra`; `gpt-5-mini` הופסק ב-11.12.2026), ובגיבוי מ-`GEMINI_MODEL` (ברירת מחדל `gemini-3.6-flash`).
+- הקריאה למודל עטופה בפונקציה אחת (`callModel`, עם `buildRequest` לכל ספק), כדי שאפשר יהיה להחליף כתובת או דגם בנקודה אחת.
 
 ### 5.9 `ai-tests.md`
 קובץ בשורש הריפו, טבלה עם העמודות: מספר, `annual_days`, `used_days`, הודעת העובד, תוצאה צפויה, תוצאה בפועל, עבר או נכשל. בסוף, אחוז ההצלחה.
@@ -547,8 +548,10 @@ create policy requests_update_hr on public.requests for update to authenticated
 ### 7.1 איפה כל ערך
 | ערך | סודי? | איפה נשמר | מי קורא | מותר בדפדפן? |
 |---|---|---|---|---|
-| `GEMINI_API_KEY` | כן | משתנה סביבה ב-Vercel | `api/ask.js` | **לא** |
-| `GEMINI_MODEL` | לא | משתנה סביבה ב-Vercel | `api/ask.js` | לא נדרש |
+| `OPENAI_API_KEY` | כן | משתנה סביבה ב-Vercel | `api/ask.js` | **לא** |
+| `OPENAI_MODEL` | לא | משתנה סביבה ב-Vercel | `api/ask.js` | לא נדרש |
+| `GEMINI_API_KEY` (גיבוי) | כן | משתנה סביבה ב-Vercel | `api/ask.js` | **לא** |
+| `GEMINI_MODEL` (גיבוי) | לא | משתנה סביבה ב-Vercel | `api/ask.js` | לא נדרש |
 | `ALLOWED_ORIGIN` (למשל `https://<שם-משתמש>.github.io`) | לא | משתנה סביבה ב-Vercel | `api/ask.js` | לא נדרש |
 | `SUPABASE_URL` | לא | `js/config.js` ומשתנה סביבה ב-Vercel | דפדפן, `api/ask.js` | כן |
 | מפתח Publishable של Supabase (`sb_publishable_...`) | לא (ציבורי מעצם תכנונו) | `js/config.js` ומשתנה סביבה ב-Vercel | דפדפן, `api/ask.js` | כן |
@@ -558,7 +561,7 @@ create policy requests_update_hr on public.requests for update to authenticated
 | סיסמאות משתמשי הדמה | כן | Supabase Auth, ואצלך | המשתמש | הוזנו בטופס בלבד |
 
 ### 7.2 מה אסור שיגיע לדפדפן
-מפתח Gemini, מפתח Secret של Supabase, אישורי Gmail, סוד ה-webhook, כתובת הייצור של ה-webhook ב-n8n, וכל הודעת שגיאה גולמית של ספק.
+מפתח OpenAI, מפתח Gemini, מפתח Secret של Supabase, אישורי Gmail, סוד ה-webhook, כתובת הייצור של ה-webhook ב-n8n, וכל הודעת שגיאה גולמית של ספק.
 
 ### 7.3 כללים
 - אין מפתח סודי בקוד, בקובץ הגדרות או ב-`sql/` ו-`n8n/` בריפו הציבורי. `.gitignore` כולל `.env*`.

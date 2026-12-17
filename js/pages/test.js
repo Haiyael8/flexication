@@ -43,7 +43,7 @@ async function runAiTests(annual) {
   let passed = 0;
   for (const [i, c] of AI_CASES.entries()) {
     out.textContent = `Running ${i + 1} of ${AI_CASES.length}...`;
-    // The free Gemini tier allows 5 requests a minute, so cases are sent at least 13 seconds apart.
+    // Cases are sent at least 13 seconds apart, so a rate limit (the free Gemini tier allows 5 a minute) is not hit.
     if (i > 0) await new Promise((r) => setTimeout(r, 13000));
     const r = await askAi({ usedDays: c.used, messages: [{ role: 'user', text: c.text }] });
     const ok = c.check(r);

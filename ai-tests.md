@@ -2,7 +2,7 @@
 
 How to run: sign in to `test.html` as an employee with 23 annual days (demo user Maya) and click **Run AI tests**. The cases are in `tests/ai-cases.js`. Demo data only: no name, email or salary is sent to the model. The input-length case is blocked by `/api/ask` before the model.
 
-Model: `gemini-3.6-flash` through `/api/ask`. "Actual" is shortened. The full replies are on the test page.
+Model in these runs: `gemini-3.6-flash` through `/api/ask`. Since 17.12.2026 the function uses OpenAI (`gpt-6.1-terra`) and keeps Gemini as a fallback, so these results are historical. "Actual" is shortened. The full replies are on the test page.
 
 ## Run 1: 7.12.2026
 

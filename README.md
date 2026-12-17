@@ -3,7 +3,7 @@
 Vacation-days buy/sell benefit app (course project). Static site (GitHub Pages) + one Vercel function + Supabase.
 
 ## Milestone 1: Walking Skeleton
-Sign in -> role-based redirect (`employee.html`, `manager.html`, `hr.html`), `test.html` for the Supabase + `/api/ask` + Gemini check.
+Sign in -> role-based redirect (`employee.html`, `manager.html`, `hr.html`), `test.html` for the Supabase + `/api/ask` + AI model check (OpenAI, Gemini as fallback).
 
 ## Setup
 1. Supabase: run `sql/01_schema.sql`, create the 5 Auth users listed in `sql/02_seed.sql`, then run `sql/02_seed.sql`.

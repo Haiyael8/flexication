@@ -219,7 +219,7 @@ async function main() {
   // ---------- Step 2: Your options ----------
   $('annual-note').textContent = `Your annual entitlement: ${annual} days`;
   $('used').setAttribute('aria-describedby', 'annual-note used-error');
-  // Demo mode: pre-written replies (js/mock-ai.js) for presentations when the free Gemini quota is a risk.
+  // Demo mode: pre-written replies (js/mock-ai.js) for presentations when the AI service is a risk.
   // Saved in this browser only. The card shows a "Demo" label so it is never mistaken for the live AI.
   const DEMO_KEY = 'flexication-ai-demo';
   const demoOn = () => $('demo-mode').checked;
@@ -286,7 +286,7 @@ async function main() {
   for (const id of ['salary', 'workpct', 'tax']) $(id).addEventListener('input', updateSimulator);
   $('tax').addEventListener('change', updateSimulator);
 
-  // ---------- Optional tool: AI interview (Gemini through /api/ask) ----------
+  // ---------- Optional tool: AI interview (OpenAI, or Gemini as fallback, through /api/ask) ----------
   const chat = $('chat');
   const bubble = (kind, text) => {
     chat.append(el('div', { class: `bubble ${kind}`, text }));
