@@ -10,7 +10,7 @@ const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interaction
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 const ATTEMPT_TIMEOUT_MS = 20000;
 const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
-const DEFAULT_OPENAI_MODEL = 'gpt-5-mini';
+const DEFAULT_OPENAI_MODEL = 'gpt-6.1-terra';
 
 const RESPONSE_SCHEMA = {
   type: 'object',
