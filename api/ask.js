@@ -1,13 +1,16 @@
 // AI interview (ARCHITECTURE 5). Verifies the user, reads the annual entitlement from the database,
-// recalculates eligibility with the same code as the browser, asks Gemini, and checks the answer.
+// recalculates eligibility with the same code as the browser, asks the AI model, and checks the answer.
+// Provider: OpenAI when OPENAI_API_KEY is set, otherwise Gemini (GEMINI_API_KEY).
 // The model only phrases the answer: every number comes from lib/eligibility.js or the policy.
 import policy from '../data/policy.json' with { type: 'json' };
 import { buildFacts, buildSystemInstruction, buildInput } from '../lib/ai-prompt.js';
 import { validateAskInput, validateModelOutput, allowedNumbers, MAX_BODY_CHARS } from '../lib/ai-validate.js';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const ATTEMPT_TIMEOUT_MS = 15000;
-const DEFAULT_MODEL = 'gemini-3.6-flash';
+const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
+const ATTEMPT_TIMEOUT_MS = 20000;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
+const DEFAULT_OPENAI_MODEL = 'gpt-5-mini';
 
 const RESPONSE_SCHEMA = {
   type: 'object',
@@ -18,6 +21,7 @@ const RESPONSE_SCHEMA = {
     uncertain: { type: 'boolean' },
   },
   required: ['reply', 'intent', 'used_days_mentioned', 'uncertain'],
+  additionalProperties: false,
 };
 
 function allowedOrigins() {
@@ -66,31 +70,61 @@ async function annualDaysOf(token, email) {
   }
 }
 
-const apiKey = () => (process.env.GEMINI_API_KEY || '').trim();
+const openaiKey = () => (process.env.OPENAI_API_KEY || '').trim();
+const useOpenAI = () => Boolean(openaiKey());
+const apiKey = () => (useOpenAI() ? openaiKey() : (process.env.GEMINI_API_KEY || '').trim());
+const providerName = () => (useOpenAI() ? 'openai' : 'gemini');
 
 // Server log only (Vercel runtime logs), never sent to the browser. The key is removed from the text.
 function logFailure(stage, detail) {
   const key = apiKey();
   let text = String(detail);
   if (key) text = text.split(key).join('[key]');
-  console.error(`gemini_failure stage=${stage} ${text.slice(0, 600)}`);
+  console.error(`${providerName()}_failure stage=${stage} ${text.slice(0, 600)}`);
 }
 
-// The only place that talks to Gemini, so the URL or model changes in one spot.
+// Request for each provider. Both ask for JSON that matches RESPONSE_SCHEMA.
+function buildRequest(model, systemInstruction, input) {
+  if (useOpenAI()) {
+    return {
+      url: OPENAI_URL,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey()}` },
+      body: {
+        model,
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: input },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'flexication_reply', strict: true, schema: RESPONSE_SCHEMA },
+        },
+      },
+    };
+  }
+  return {
+    url: GEMINI_URL,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() },
+    body: {
+      model,
+      system_instruction: systemInstruction,
+      input,
+      response_format: { type: 'text', mime_type: 'application/json', schema: RESPONSE_SCHEMA },
+    },
+  };
+}
+
+// The only place that talks to the model, so the URL or model changes in one spot.
 async function callModelOnce(model, systemInstruction, input) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
   try {
-    const r = await fetch(GEMINI_URL, {
+    const req = buildRequest(model, systemInstruction, input);
+    const r = await fetch(req.url, {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() },
-      body: JSON.stringify({
-        model,
-        system_instruction: systemInstruction,
-        input,
-        response_format: { type: 'text', mime_type: 'application/json', schema: RESPONSE_SCHEMA },
-      }),
+      headers: req.headers,
+      body: JSON.stringify(req.body),
     });
     if (r.status === 429) return { rateLimited: true };
     if (!r.ok) {
@@ -106,11 +140,14 @@ async function callModelOnce(model, systemInstruction, input) {
   }
 }
 
-// One retry on overload (5xx) or timeout, with GEMINI_FALLBACK_MODEL when it is set.
+// One retry on overload (5xx) or timeout, with the fallback model when it is set.
 // A rate limit (429) is retried only on a different fallback model, which has its own quota.
 async function callModel(systemInstruction, input) {
-  const main = (process.env.GEMINI_MODEL || '').trim() || DEFAULT_MODEL;
-  const fallback = (process.env.GEMINI_FALLBACK_MODEL || '').trim() || main;
+  const env = (name) => (process.env[name] || '').trim();
+  const main = useOpenAI()
+    ? env('OPENAI_MODEL') || DEFAULT_OPENAI_MODEL
+    : env('GEMINI_MODEL') || DEFAULT_GEMINI_MODEL;
+  const fallback = (useOpenAI() ? env('OPENAI_FALLBACK_MODEL') : env('GEMINI_FALLBACK_MODEL')) || main;
   const first = await callModelOnce(main, systemInstruction, input);
   const retry = (first.failed && first.retry) || (first.rateLimited && fallback !== main);
   if (!retry) return first;
@@ -119,6 +156,8 @@ async function callModel(systemInstruction, input) {
 }
 
 function extractText(interaction) {
+  const choice = interaction.choices?.[0]?.message;
+  if (choice) return typeof choice.content === 'string' ? choice.content : '';
   if (typeof interaction.output_text === 'string') return interaction.output_text;
   const parts = [];
   for (const step of interaction.steps || interaction.outputs || []) {
@@ -172,7 +211,7 @@ export default async function handler(req, res) {
   const unavailable = () =>
     fail(res, 502, 'ai_unavailable', 'The AI service is not available right now. You can continue without it.');
   if (!apiKey()) {
-    logFailure('config', 'GEMINI_API_KEY is empty');
+    logFailure('config', 'OPENAI_API_KEY and GEMINI_API_KEY are empty');
     return unavailable();
   }
 
