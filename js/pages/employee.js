@@ -29,7 +29,8 @@ function setStep(n) {
   }
 }
 
-// On "Your Request" the optional tools become floating icons that open as panels.
+// On "Your options" and "Your Request" the optional tools are floating icons that open as panels.
+// On "Your options" the simulator starts open and the AI interview starts closed.
 const PANELS = { sim: { card: 'card-sim', fab: 'fab-sim', focus: 'salary' }, ai: { card: 'card-ai', fab: 'fab-ai', focus: 'chat-input' } };
 
 function closePanels() {
@@ -42,7 +43,7 @@ function closePanels() {
   $('work').classList.remove('panel-open');
 }
 
-function togglePanel(which) {
+function togglePanel(which, { focus = true } = {}) {
   const p = PANELS[which];
   const open = !$(p.card).classList.contains('is-open');
   $(p.card).classList.toggle('is-open', open);
@@ -52,7 +53,7 @@ function togglePanel(which) {
   $('side-col').classList.toggle('has-open', any);
   $('work').classList.toggle('panel-open', any);
   fitToWindow();
-  if (open) $(p.focus).focus();
+  if (open && focus) $(p.focus).focus();
 }
 
 function setFloating(on) {
@@ -75,7 +76,9 @@ function showScreen(name) {
   for (const s of ['onboarding', 'options', 'request', 'summary']) $(`screen-${s}`).hidden = s !== name;
   const inWork = name === 'options' || name === 'request';
   $('work').hidden = !inWork;
-  setFloating(name === 'request');
+  setFloating(inWork);
+  $('work').classList.toggle('panels-top', name === 'options');
+  if (name === 'options') togglePanel('sim', { focus: false });
   if (inWork) $('work-main').prepend($('steps'));
   else document.querySelector('main').insertBefore($('steps'), $('screen-onboarding'));
   $('steps').hidden = false;

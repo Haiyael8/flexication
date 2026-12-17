@@ -589,3 +589,6 @@ table.slip tr.hl th, table.slip tr.hl td { background: #FEF3C7; color: #78350F; 
 /* ----- Milestone 6.1: link between a manager's or HR's own screen and the request screen ----- */
 .app-header .header-link { color: #fff; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
 .app-header .header-link:hover { text-decoration-thickness: 2px; }
+
+/* ===== v14: on "Your options" the open panels sit at the top right, below the header ===== */
+.work-layout.floating.panels-top .side-col { top: 84px; bottom: auto; max-height: calc(100vh - 100px); }
