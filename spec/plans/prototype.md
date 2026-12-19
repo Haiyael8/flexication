@@ -1,6 +1,6 @@
 # אב טיפוס Frontend (תוכנית)
 
-סטטוס: ממתין לאישור. תאריך: 2.11.2026.
+סטטוס: **הושלם ב-2.11.2026** (ראו `spec/MILESTONES.md`). תאריך: 2.11.2026.
 מקורות: `spec/PRD.md`, `spec/DESIGN.md`, `spec/ARCHITECTURE.md`, `spec/MILESTONES.md`, `spec/plans/milestone-1.md`.
 
 ## מטרה

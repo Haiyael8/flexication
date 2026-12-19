@@ -63,15 +63,15 @@
 | Reset לא שולח מיילים | Executions ב-n8n ריק אחרי Reset |
 | אין סוד בריפו | `git grep` ל-`sb_secret`, `service_role`, `eyJ` |
 
-## החלטות פתוחות לאישורך
+## החלטות (אושרו עם התוכנית ב-17.12.2026)
 1. הסשן של ה-admin נשמר ב-`sessionStorage` (החלטה 4). **המלצה: כן.**
 2. מצב ה-Reset: בלי בקשות לדוגמה, שני חלונות פתוחים, `employees` לא משתנה. **המלצה: כן.**
 3. הכניסה ל-`demo.html` בכתובת נפרדת שאינה מקושרת. **המלצה: כן.**
 
 ## סטטוס בנייה (17.12.2026)
-נבנו (לא נדחפו, לא נעשה commit): `sql/08_milestone7.sql`, `sql/09_reset_demo_tests.sql`, `api/demo.js`, `lib/demo-guard.js`, `demo.html`, `js/pages/demo.js`, `js/demo-session.js`, באנר ב-`js/ui.js` ו-`js/auth.js`, עיצוב ב-`css/styles.css`, בדיקות ב-`tests/acceptance.mjs` ו-`tests/demo-api.mjs`. כל הבדיקות האוטומטיות עוברות (acceptance, demo-api, a11y). נבדק שהדף נטען בלי שגיאות.
+נבנו (ובהמשך נדחפו, `f3e0f55`): `sql/08_milestone7.sql`, `sql/09_reset_demo_tests.sql`, `api/demo.js`, `lib/demo-guard.js`, `demo.html`, `js/pages/demo.js`, `js/demo-session.js`, באנר ב-`js/ui.js` ו-`js/auth.js`, עיצוב ב-`css/styles.css`, בדיקות ב-`tests/acceptance.mjs` ו-`tests/demo-api.mjs`. כל הבדיקות האוטומטיות עוברות (acceptance, demo-api, a11y). נבדק שהדף נטען בלי שגיאות.
 
-## מה את עושה עכשיו (בסדר הזה)
+## ההוראות להפעלה (ניתנו ב-17.12.2026, המיילסטון נסגר מאז)
 1. **Supabase, SQL Editor:** להריץ `sql/08_milestone7.sql`, ואז `sql/09_reset_demo_tests.sql` (עשר שורות, כולן PASS).
 2. **Supabase, Authentication, Users, Add user:** חשבון ה-admin (Auto Confirm).
 3. **Vercel, Settings, Environment Variables:** `SUPABASE_SECRET_KEY` (המפתח `sb_secret_...`), `ADMIN_EMAILS` (האימייל של ה-admin), ולוודא ש-`SUPABASE_URL` ו-`SUPABASE_PUBLISHABLE_KEY` קיימים.
@@ -79,3 +79,5 @@
 
 ## המשך (נפרד מהמיילסטון)
 החלטת המשתמשת (19.12.2026): המנהל הנוסף (Additional Manager) יקבל מייל ויוכל גם לאשר את הבקשה. היום הוא "גיבוי בלבד" באפיון. דורש RLS, מסך אישורים, W1 ב-n8n ועדכון PRD ו-ARCHITECTURE. לתכנון ואישור לפני בנייה.
+
+**בוצע** במיילסטון 8 (`spec/plans/milestone-8.md`).

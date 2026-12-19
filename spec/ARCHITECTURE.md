@@ -699,3 +699,15 @@ create policy requests_update_hr on public.requests for update to authenticated
 - קבצים שנוספו: `js/mock-client.js`, `js/mock-data.js`, `js/mock-ai.js`, `js/data-source.js`, `js/icons.js`, `lib/rules.js`, `tests/acceptance.mjs`, `img/`.
 - סעיפים 2.3, 3.2, 3.4, 4.4 ו-6.1 עודכנו: הבקשה והדו"ח בלי `day_value_gross` ו-`amount_gross_signed`.
 - תשובות ה-AI באב הטיפוס מוכנות מראש. החוזה בסעיף 5 נשאר לשלב ה-backend.
+
+## 14. עדכון: Demo control (מיילסטון 7)
+
+כלי להדגמה בלבד. פירוט ב-`spec/plans/milestone-7.md`.
+
+| רכיב | תפקיד |
+|---|---|
+| `demo.html`, `js/pages/demo.js`, `js/demo-session.js` | כניסת מנהלת ההדגמה, Sign in as, חזרה ל-demo control, Reset |
+| `api/demo.js`, `lib/demo-guard.js` | פונקציית Vercel: `list`, `switch`, `reset`. רק ל-`ADMIN_EMAILS`, ורק למשתמשי `@flexication.test` |
+| `sql/08_milestone7.sql` | `reset_demo()`, להרצה על ידי `service_role` בלבד. בדיקות ב-`sql/09_reset_demo_tests.sql` |
+
+משתני סביבה נוספים ב-Vercel: `SUPABASE_SECRET_KEY` ו-`ADMIN_EMAILS`. המפתח הסודי לא מגיע לדפדפן או לריפו.
