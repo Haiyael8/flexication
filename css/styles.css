@@ -599,3 +599,7 @@ table.slip tr.hl th, table.slip tr.hl td { background: #FEF3C7; color: #78350F; 
 .demo-banner { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 10px 40px; background: #78350F; color: #fff; font-weight: 500; }
 .demo-banner-link { color: #fff; background: #78350F; font-weight: 700; }
 .demo-banner :focus-visible { outline-color: #fff; }
+/* The demo bar pushes the header down, so the floating tool panels start lower and stay below it. */
+.demo-banner { height: 46px; }
+.demo-banner ~ main .work-layout.floating .side-col { max-height: calc(100vh - 146px); }
+.demo-banner ~ main .work-layout.floating.panels-top .side-col { top: 130px; }
