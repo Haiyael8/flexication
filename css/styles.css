@@ -593,3 +593,9 @@ table.slip tr.hl th, table.slip tr.hl td { background: #FEF3C7; color: #78350F; 
 /* a label with a help link on the same line (simulator: tax bracket) */
 .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .label-row .help-link { font-size: 15px; }
+
+/* ===== Milestone 7: demo control ===== */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.demo-banner { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 10px 40px; background: #78350F; color: #fff; font-weight: 500; }
+.demo-banner-link { color: #fff; background: #78350F; font-weight: 700; }
+.demo-banner :focus-visible { outline-color: #fff; }

@@ -80,6 +80,14 @@ export function renderHeader(headerEl, profile, onSignOut) {
   );
 }
 
+// Demo control (Milestone 7): a bar above the header while the demo admin is signed in as a demo user.
+export function renderDemoBanner(headerEl, profile) {
+  const bar = el('div', { class: 'demo-banner', role: 'region', 'aria-label': 'Demo mode' },
+    el('span', { text: `Demo mode: you are signed in as ${profile.full_name} (${profile.role === 'hr' ? 'HR' : profile.role}).` }),
+    el('a', { class: 'demo-banner-link', href: 'demo.html', text: 'Back to demo control' }));
+  headerEl.before(bar);
+}
+
 export function initials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 }

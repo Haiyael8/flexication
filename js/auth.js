@@ -1,5 +1,6 @@
 import { sb } from './data-source.js';
-import { renderHeader, showMessage } from './ui.js';
+import { renderHeader, renderDemoBanner, showMessage } from './ui.js';
+import { hasAdminBackup, clearAdminBackup } from './demo-session.js';
 
 export const ROLE_PAGE = {
   employee: 'employee.html',
@@ -12,6 +13,7 @@ export function signIn(email, password) {
 }
 
 export async function signOut() {
+  clearAdminBackup();
   await sb.auth.signOut();
   window.location.href = 'index.html';
 }
@@ -52,5 +54,6 @@ export async function initProtectedPage(role = null) {
     return null;
   }
   renderHeader(header, profile, signOut);
+  if (hasAdminBackup()) renderDemoBanner(header, profile);
   return { session, profile };
 }

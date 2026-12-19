@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1024">
+  <meta name="robots" content="noindex">
+  <title>Flexication - Demo control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="app-header" id="app-header"><a class="brand" href="index.html">Flexication</a></header>
+  <main>
+    <div id="status" class="message" role="status" aria-live="polite"></div>
+
+    <section class="card" id="signin-card" hidden aria-labelledby="h-signin">
+      <h1 id="h-signin">Demo control</h1>
+      <p>Sign in with the demo admin account.</p>
+      <form id="signin-form" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" autocomplete="current-password" required>
+        </div>
+        <div class="actions">
+          <button class="btn" id="signin" type="submit">Sign in</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="content" hidden>
+      <h1>Demo control</h1>
+
+      <section class="card" aria-labelledby="h-users">
+        <h2 id="h-users">Sign in as</h2>
+        <p>One click opens that user's real screen, with no password. Use "Back to demo control" at the top to return.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Email</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-reset">
+        <h2 id="h-reset">Reset demo data</h2>
+        <p>Deletes all requests and opens a new Buy window and a new Sell window, so every demo user can submit again. Employees and logins stay as they are. No emails are sent.</p>
+        <div class="actions">
+          <button class="btn btn-reject" id="reset" type="button">Reset demo data</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="reset-dialog" class="help-dialog" aria-labelledby="reset-title">
+    <h2 id="reset-title">Reset demo data?</h2>
+    <p>All requests will be deleted and the Buy and Sell windows will be replaced. This cannot be undone.</p>
+    <div class="actions end">
+      <button class="btn btn-outline" id="reset-cancel" type="button">Cancel</button>
+      <button class="btn btn-reject" id="reset-confirm" type="button">Yes, reset</button>
+    </div>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script type="module" src="js/pages/demo.js"></script>
+</body>
+</html>

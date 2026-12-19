@@ -8,6 +8,7 @@ import {
 import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS, buildPayrollCsv, neutralizeFormula } from '../js/csv.js';
 import { readFileSync } from 'node:fs';
 import { buildFacts, buildSystemInstruction, buildInput } from '../lib/ai-prompt.js';
+import { parseAdminEmails, isAdmin, isDemoUser, checkSwitchTarget } from '../lib/demo-guard.js';
 import { validateAskInput, validateModelOutput, allowedNumbers, numbersIn } from '../lib/ai-validate.js';
 
 let failed = 0;
@@ -170,6 +171,22 @@ check('formula-looking text is neutralized', neutralizeFormula('=1+1'), "'=1+1")
 check('formula-looking email in the report', oneRow('=cmd@x.test', 1, 'buy').includes("'=cmd@x.test"), true);
 check('normal text is unchanged', neutralizeFormula('noa@flexication.test'), 'noa@flexication.test');
 check('negative days stay numeric in the report', oneRow('x@y.test', 2, 'sell').includes(',sell,-2'), true);
+
+// Demo control (Milestone 7)
+const adm = parseAdminEmails(' Boss@Example.com, other@example.com ,');
+check('admin list is parsed and lower-cased', adm, ['boss@example.com', 'other@example.com']);
+check('empty admin list', parseAdminEmails(undefined), []);
+check('admin is recognized, any case', isAdmin('BOSS@example.com', adm), true);
+check('a stranger is not admin', isAdmin('x@flexication.test', adm), false);
+check('empty email is not admin', isAdmin('', ['']), false);
+check('demo user', isDemoUser('roni.shalev@flexication.test'), true);
+check('real address is not a demo user', isDemoUser('someone@gmail.com'), false);
+check('lookalike domain is not a demo user', isDemoUser('a@flexication.test.evil.com'), false);
+check('subdomain is not a demo user', isDemoUser('a@x.flexication.test'), false);
+check('switch to a demo user', checkSwitchTarget('Dana.HR@flexication.test', adm), { ok: true, email: 'dana.hr@flexication.test' });
+check('switch to a real address is refused', checkSwitchTarget('boss@example.com', adm).reason, 'not_demo_user');
+check('switch to an admin demo address is refused', checkSwitchTarget('boss@flexication.test', ['boss@flexication.test']).reason, 'is_admin');
+check('switch with no email is refused', checkSwitchTarget(undefined, adm).ok, false);
 
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);
