@@ -5,7 +5,7 @@ import {
   dayValueGross, dayValueNet, monthlyDeduction, totalEstimate, validateSimulator, formatMoney,
 } from '../../lib/pricing.js';
 import {
-  todayIsrael, isWindowOpen, isCounted, statusInfo, requestNumber, submitErrorText, managerEmailProblem,
+  todayIsrael, isWindowOpen, isCounted, statusInfo, requestNumber, submitErrorText, managerEmailProblem, additionalManagerProblem,
 } from '../../lib/rules.js';
 import { askAi, AI_NOTICE } from '../ai-client.js';
 import { askAi as askDemo, DEMO_NOTICE } from '../mock-ai.js';
@@ -130,6 +130,7 @@ async function main() {
     $('s-approver').textContent = req.manager_email;
     $('s-senior-row').hidden = !req.senior_manager_email;
     $('s-senior').textContent = req.senior_manager_email || '';
+    $('s-sent-to').textContent = req.senior_manager_email ? 'Approving and additional managers' : 'Approving manager';
     $('s-type').replaceChildren(typeBadge(win.type));
     $('s-days').textContent = `${req.days} ${req.days === 1 ? 'day' : 'days'}`;
     $('s-window').textContent = formatDateRange(win.start_date, win.end_date);
@@ -400,7 +401,8 @@ async function main() {
 
   // The approving manager is required, the additional one is optional; neither can be the employee.
   const managerOk = () => managerEmailProblem($('mgr').value, profile.email, true) === '';
-  const seniorOk = () => managerEmailProblem($('senior').value, profile.email, false) === '';
+  const seniorProblem = () => additionalManagerProblem($('senior').value, profile.email, $('mgr').value);
+  const seniorOk = () => seniorProblem() === '';
 
   // Shows only what the user needs next, and says what is still missing before Submit.
   function refreshRequest() {
@@ -413,6 +415,8 @@ async function main() {
     $('submit-card').hidden = !d.ok;
     // The next decision appears below: bring it into view so the user never has to look for it.
     if (d.ok && wasHidden) $('approval-card').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    setError('senior', seniorProblem()); // depends on both fields
 
     const missing = [];
     if (!managerOk()) missing.push('enter your approving manager');
@@ -429,7 +433,6 @@ async function main() {
     refreshRequest();
   });
   $('senior').addEventListener('input', () => {
-    setError('senior', managerEmailProblem($('senior').value, profile.email, false));
     refreshRequest();
   });
   $('declare').addEventListener('change', refreshRequest);

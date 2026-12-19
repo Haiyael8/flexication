@@ -151,7 +151,8 @@
               </div>
               <div class="field" style="margin-bottom:0">
                 <label for="senior">Additional manager <span class="optional">(optional)</span></label>
-                <input id="senior" type="text" inputmode="email" autocomplete="off" placeholder="Email" aria-describedby="senior-error">
+                <input id="senior" type="text" inputmode="email" autocomplete="off" placeholder="Email" aria-describedby="senior-hint senior-error">
+                <p class="small" id="senior-hint" style="margin:4px 0 0">This person also gets the request and can approve or reject it (manager accounts only). The first decision counts.</p>
                 <p class="error-text" id="senior-error"></p>
               </div>
             </div>
@@ -245,9 +246,9 @@
         <div class="card">
           <h2>Next Steps</h2>
           <div class="stack">
-            <div class="person"><span class="icon-circle" data-icon="mail"></span><div><div class="small">Request sent to:</div><strong>Approving manager</strong></div></div>
+            <div class="person"><span class="icon-circle" data-icon="mail"></span><div><div class="small">Request sent to:</div><strong id="s-sent-to">Approving manager</strong></div></div>
             <div class="person"><span class="icon-circle blue" data-icon="user"></span><div><div class="small">Approver:</div><strong id="s-approver"></strong></div></div>
-            <div class="person" id="s-senior-row" hidden><span class="icon-circle" data-icon="user"></span><div><div class="small">Additional manager (backup):</div><strong id="s-senior"></strong></div></div>
+            <div class="person" id="s-senior-row" hidden><span class="icon-circle" data-icon="user"></span><div><div class="small">Additional manager:</div><strong id="s-senior"></strong></div></div>
           </div>
         </div>
         <div class="card">

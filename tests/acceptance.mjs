@@ -2,7 +2,7 @@
 import { calcEligibility, validateUsedDays, rangeText } from '../lib/eligibility.js';
 import { dayValueGross, totalEstimate, monthlyDeduction, dayValueNet, validateSimulator } from '../lib/pricing.js';
 import {
-  isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem, submitErrorText, managerEmailProblem, SUBMIT_REASONS,
+  isCounted, isWindowOpen, statusInfo, requestNumber, windowProblem, submitErrorText, managerEmailProblem, additionalManagerProblem, SUBMIT_REASONS,
   decisionMessage,
 } from '../lib/rules.js';
 import { validateEmployeeRows, checkCsvFile, EMPLOYEE_COLUMNS, buildPayrollCsv, neutralizeFormula } from '../js/csv.js';
@@ -145,6 +145,9 @@ check('manager email ok', managerEmailProblem(' David.Levy@flexication.test ', m
 check('manager email invalid', managerEmailProblem('david', me, true), 'Enter a valid email address.');
 check('manager cannot be me', managerEmailProblem('Noa.BenDavid@flexication.test', me, true).startsWith('This is your own email'), true);
 check('additional manager cannot be me', managerEmailProblem(me, me, false).startsWith('This is your own email'), true);
+check('additional manager: empty is fine', additionalManagerProblem('', me, 'david.levy@flexication.test'), '');
+check('additional manager: another person is fine', additionalManagerProblem('michal.carmel@flexication.test', me, 'david.levy@flexication.test'), '');
+check('additional manager: same as approving', additionalManagerProblem(' David.Levy@flexication.test ', me, 'david.levy@flexication.test'), 'Enter a different person from your approving manager.');
 
 // Manager decision messages (Milestone 5).
 check('decision not recorded (0 rows)', decisionMessage('Noa', 'approved', []).kind, 'error');

@@ -65,7 +65,7 @@ function canRead(table, row, user) {
   if (table === 'employees') return row.email === user.email;
   return (
     row.employee_email === user.email ||
-    (user.role === 'manager' && row.manager_email === user.email)
+    (user.role === 'manager' && (row.manager_email === user.email || row.senior_manager_email === user.email))
   );
 }
 
@@ -289,7 +289,8 @@ class Query {
       const win = db.windows.find((w) => w.id === r.window_id);
       return (
         user.role === 'manager' &&
-        r.manager_email === user.email &&
+        (r.manager_email === user.email || r.senior_manager_email === user.email) &&
+        r.employee_email !== user.email &&
         r.status === 'pending' &&
         win && win.end_date >= today &&
         ['approved', 'rejected'].includes(this.payload.status)
@@ -302,6 +303,7 @@ class Query {
       Object.assign(r, this.payload);
       if (changed) {
         r.decided_at = r.status === 'pending' ? null : new Date().toISOString();
+        r.decided_by = r.status === 'pending' ? null : user.email;
         if (r.status !== 'rejected') r.manager_comment = null;
       }
     }

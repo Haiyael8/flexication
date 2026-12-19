@@ -3,7 +3,7 @@ import { sb } from '../data-source.js';
 import { todayIsrael, decisionMessage } from '../../lib/rules.js';
 import { el, showMessage, formatDate, formatTimestamp, typeBadge, avatar } from '../ui.js';
 
-const ctx = await initProtectedPage('manager', { explainWrongRole: 'This screen is for the approving manager.' });
+const ctx = await initProtectedPage('manager', { explainWrongRole: 'This screen is for managers.' });
 if (ctx) {
   document.getElementById('content').hidden = false;
   const msg = document.getElementById('msg');
@@ -13,15 +13,16 @@ if (ctx) {
   async function load() {
     const { data, error } = await sb
       .from('requests')
-      .select('id, employee_name, employee_email, created_at, days, senior_manager_email, windows!inner(type, end_date)')
-      .eq('status', 'pending')
-      .eq('manager_email', ctx.profile.email); // a manager also sees his own request, which he cannot decide
+      .select('id, employee_name, employee_email, created_at, days, manager_email, senior_manager_email, windows!inner(type, end_date)')
+      .eq('status', 'pending');
     if (error) {
       showMessage(msg, error.message, 'error');
       return;
     }
-    // The window must not have ended: after that date a decision is no longer accepted.
-    const pending = data.filter((r) => r.windows.end_date >= today);
+    // Requests where I am the approving or the additional manager. A manager also reads his own request,
+    // which he cannot decide. The window must not have ended: after that date a decision is not accepted.
+    const me = ctx.profile.email;
+    const pending = data.filter((r) => (r.manager_email === me || r.senior_manager_email === me) && r.windows.end_date >= today);
     rowsEl.textContent = '';
     document.getElementById('empty').hidden = pending.length > 0;
     for (const r of pending) {
@@ -32,7 +33,7 @@ if (ctx) {
           el('td', { text: formatDate(r.windows.end_date) }),
           el('td', { class: 'num', text: r.days }),
           el('td', {}, typeBadge(r.windows.type)),
-          el('td', { text: r.senior_manager_email || '-' }),
+          el('td', {}, roleCell(r, me)),
           el('td', {},
             el('div', { class: 'decision' },
               el('button', { type: 'button', class: 'btn btn-sm', 'aria-label': `Approve request from ${r.employee_name}`, onclick: () => decide(r, 'approved'), text: 'Approve' }),
@@ -44,6 +45,15 @@ if (ctx) {
       const rejectRow = buildRejectRow(r);
       rowsEl.append(rejectRow);
     }
+  }
+
+  // Which of the two managers I am, and who the other one is.
+  function roleCell(r, me) {
+    const approving = r.manager_email === me;
+    const other = approving ? r.senior_manager_email : r.manager_email;
+    return el('div', {},
+      el('div', { text: approving ? 'Approving manager' : 'Additional manager' }),
+      other ? el('div', { class: 'small', text: `${approving ? 'Additional' : 'Approving'}: ${other}` }) : '');
   }
 
   function buildRejectRow(r) {

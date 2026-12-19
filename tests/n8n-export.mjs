@@ -114,5 +114,28 @@ check('W2: employee not in the list -> manager only on reject',
 check('W2: nobody in the list -> no email',
   run(w2, ev('UPDATE', { ...rejected, employee_email: 'x@company.com', manager_email: 'y@company.com' }, rec), win, inboxes), []);
 
+// Additional manager (Milestone 8)
+const both = { ...inboxes, 'michal.carmel@flexication.test': 'inbox-michal' };
+const two = { ...rec, senior_manager_email: 'michal.carmel@flexication.test' };
+out = run(w1, ev('INSERT', two), win, both);
+check('W1 two managers: an email to each', out.map((e) => e.to), ['inbox-david', 'inbox-michal']);
+check('W1 two managers: the additional one is told so', out[1].text.includes('named you as additional manager'), true);
+check('W1 two managers: both get the button', out.every((e) => e.html.includes('Review the request &rarr;</a>')), true);
+check('W1: additional manager not in the list -> one email',
+  run(w1, ev('INSERT', { ...two, senior_manager_email: 'boss@company.com' }), win, both).map((e) => e.to), ['inbox-david']);
+
+const by = (status, who) => ev('UPDATE', { ...two, status, decided_by: who + '@flexication.test', manager_comment: status === 'rejected' ? 'No' : null }, two);
+out = run(w2, by('approved', 'michal.carmel'), win, both);
+check('W2 additional approves: employee and approving manager', out.map((e) => e.to), ['inbox-noa', 'inbox-david']);
+check('W2 additional approves: approving manager is told who', out[1].text.includes('already approved by michal.carmel@flexication.test. No action is needed.'), true);
+out = run(w2, by('approved', 'david.levy'), win, both);
+check('W2 approving approves: employee and additional manager', out.map((e) => e.to), ['inbox-noa', 'inbox-michal']);
+out = run(w2, by('rejected', 'michal.carmel'), win, both);
+check('W2 additional rejects: employee, herself, then the approving manager', out.map((e) => e.to), ['inbox-noa', 'inbox-michal', 'inbox-david']);
+check('W2 additional rejects: only she is told "You rejected"', out.map((e) => e.text.includes('You rejected')), [false, true, false]);
+check('W2 additional rejects: no button for managers', out.slice(1).some((e) => e.html.includes('&rarr;</a>')), false);
+check('W2 decided by HR: neither manager is told "You rejected"',
+  run(w2, by('rejected', 'dana.hr'), win, both).some((e) => e.text.includes('You rejected')), false);
+
 console.log(failed ? `\n${failed} FAILED` : '\nAll passed');
 process.exit(failed ? 1 : 0);

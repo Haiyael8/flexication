@@ -167,7 +167,8 @@
 | `employee_email`, `employee_name` | text | עותק של שם העובד, כדי שהמנהל יראה שם בלי גישה לטבלת העובדים |
 | `annual_days`, `used_days` | integer | עותק של הזכאות ושל מה שהעובד הזין, לתיעוד |
 | `days` | integer | מספר הימים המבוקשים |
-| `manager_email`, `senior_manager_email` | text | המנהל הנוסף הוא גיבוי בלבד, ומוצג למנהל במסך 5 |
+| `manager_email`, `senior_manager_email` | text | המנהל המאשר והמנהל הנוסף (אופציונלי, אדם אחר). שניהם רואים את הבקשה ויכולים להחליט (מיילסטון 8) |
+| `decided_by` | text, אופציונלי | מי החליט. נקבע במסד בלבד, משמש את מייל W2 |
 | `declaration_accepted` | boolean | חייב להיות true |
 | `status` | text | `pending`, `approved`, `rejected` |
 | `decided_at`, `created_at` | timestamptz | |
@@ -319,10 +320,13 @@ create policy requests_insert on public.requests for insert to authenticated
   );
 
 -- requests: החלטת מנהל (רק בקשה ממתינה, ורק עד תאריך הסיום של החלון)
+-- עדכון מיילסטון 8 (sql/10_milestone8.sql): גם senior_manager_email רואה ומחליט, ולא על בקשה של עצמו.
 create policy requests_update_manager on public.requests for update to authenticated
   using (
     (select public.my_role()) = 'manager'
-    and manager_email = lower((select auth.jwt() ->> 'email'))
+    and (manager_email = lower((select auth.jwt() ->> 'email'))
+         or senior_manager_email = lower((select auth.jwt() ->> 'email')))
+    and employee_email <> lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and exists (
       select 1 from public.windows w
@@ -344,7 +348,8 @@ create policy requests_update_hr on public.requests for update to authenticated
 | הגשה רק בחלון פתוח ובשנה התואמת | `requests_insert` |
 | פעם בשנה: אין בקשה מאושרת, או ממתינה בחלון שטרם הסתיים | `has_counted_request` |
 | עובד מגיש רק עבור עצמו, והזכאות והשם תואמים לטבלת העובדים | `requests_insert` |
-| מנהל מחליט רק על בקשה ממתינה שמיועדת לו, ורק עד תאריך הסיום של החלון | `requests_update_manager` |
+| המנהל המאשר או המנהל הנוסף מחליט, רק על בקשה ממתינה, ורק עד תאריך הסיום של החלון. ההחלטה הראשונה קובעת | `requests_update_manager` |
+| המנהל הנוסף שונה מהמנהל המאשר (מיילסטון 8) | אילוץ `requests_additional_differs` |
 | מנהל משנה רק `status`, `decided_at` ו-`manager_comment` | הרשאות עמודה (`grant update (status, decided_at, manager_comment)`) |
 | `decided_at` נקבע במסד בכל שינוי סטטוס, והערת המנהל נשמרת רק בדחייה (מיילסטון 5) | טריגר `requests_stamp_decision` |
 | הצהרה חובה, ימים מנוצלים לא גדולים מהזכאות | `check` |
@@ -529,9 +534,9 @@ create policy requests_update_hr on public.requests for update to authenticated
 
 | Workflow | טריגר | עדיפות | מה הוא עושה |
 |---|---|---|---|
-| W1 הגשה | Webhook, `INSERT` | Must | קורא את החלון לפי `window_id` (סוג ותאריך סיום). שולח למנהל (`manager_email`) מייל: שם המבקש, מספר ימים, סוג, תאריך יעד, קישור ל-`manager.html`. (FR-22) |
+| W1 הגשה | Webhook, `INSERT` | Must | קורא את החלון לפי `window_id` (סוג ותאריך סיום). שולח למנהל המאשר (`manager_email`) ולמנהל הנוסף (`senior_manager_email`, אם הוזן) מייל: שם המבקש, מספר ימים, סוג, תאריך יעד, קישור ל-`manager.html`. (FR-22) |
 | W1 המשך | אותו אירוע | Should | שולח לעובד אישור הגשה עם מספר הבקשה. (FR-24) |
-| W2 החלטה | Webhook, `UPDATE` | Must | ממשיך רק אם `old_record.status = 'pending'` ו-`record.status` הוא `approved` או `rejected`. שולח לעובד מייל סטטוס, ובדחייה כולל את `manager_comment` אם הוזן. בדחייה שולח גם למנהל. (FR-23) |
+| W2 החלטה | Webhook, `UPDATE` | Must | ממשיך רק אם `old_record.status = 'pending'` ו-`record.status` הוא `approved` או `rejected`. שולח לעובד מייל סטטוס, ובדחייה כולל את `manager_comment` אם הוזן. בדחייה שולח גם למנהל הדוחה (`decided_by`). המנהל שלא החליט מקבל "כבר הוכרעה, אין צורך בפעולה". (FR-23) |
 | W3 תזכורת | Schedule, כל יום ב-08:00 | Should | מחשב "היום ועוד 3 ימים". מוצא חלונות ש-`end_date` שלהם שווה לתאריך הזה. מוצא בקשות `pending` בהם, ושולח לכל מנהל מייל אחד עם מספר הבקשות הממתינות. (FR-25) |
 | W4 דו"ח Payroll | Schedule, כל יום ב-08:00 | Should | מוצא חלונות ש-`end_date` שלהם הוא אתמול. מוצא בקשות `approved` בהם, בונה CSV באותו פורמט כמו ייצוא ה-HR (כולל `days_signed`, שמחושב מסוג החלון), ושולח כקובץ מצורף לכתובת בדיקה של Payroll. (FR-26) |
 

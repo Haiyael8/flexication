@@ -43,6 +43,7 @@ create table public.requests (
   declaration_accepted boolean not null check (declaration_accepted),
   status               text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   decided_at           timestamptz,
+  decided_by           text,
   manager_comment      text check (char_length(manager_comment) <= 500),
   created_at           timestamptz not null default now(),
   check (used_days <= annual_days),
@@ -50,10 +51,12 @@ create table public.requests (
   constraint requests_manager_not_self check (
     manager_email <> employee_email
     and senior_manager_email is distinct from employee_email
-  )
+  ),
+  constraint requests_additional_differs check (senior_manager_email is distinct from manager_email)
 );
 
 create index requests_manager_idx  on public.requests (manager_email, status);
+create index requests_senior_idx  on public.requests (senior_manager_email, status);
 create index requests_employee_idx on public.requests (employee_email, request_year);
 create index requests_window_idx   on public.requests (window_id);
 
@@ -154,18 +157,20 @@ create trigger requests_check_submit before insert on public.requests
   for each row execute function private.check_request_submit();
 
 -- A decision (a change of status) is stamped by the database: decided_at is now(), whatever the
--- browser sent, and manager_comment is kept only on a rejection. (Milestone 5)
+-- browser sent, and manager_comment is kept only on a rejection. (Milestone 5, 8)
 create function private.stamp_request_decision() returns trigger
 language plpgsql volatile security definer set search_path = ''
 as $$
 begin
   if new.status is distinct from old.status then
     new.decided_at := case when new.status = 'pending' then null else now() end;
+    new.decided_by := case when new.status = 'pending' then null else lower(auth.jwt() ->> 'email') end;
     if new.status <> 'rejected' then
       new.manager_comment := null;
     end if;
   else
     new.decided_at := old.decided_at;
+    new.decided_by := old.decided_by;
   end if;
   return new;
 end $$;
@@ -216,7 +221,9 @@ create policy windows_delete on public.windows for delete to authenticated
 create policy requests_select on public.requests for select to authenticated
   using (
     employee_email = lower((select auth.jwt() ->> 'email'))
-    or (manager_email = lower((select auth.jwt() ->> 'email')) and (select private.my_role()) = 'manager')
+    or ((manager_email = lower((select auth.jwt() ->> 'email'))
+         or senior_manager_email = lower((select auth.jwt() ->> 'email')))
+        and (select private.my_role()) = 'manager')
     or (select private.my_role()) = 'hr'
   );
 
@@ -227,6 +234,7 @@ create policy requests_insert on public.requests for insert to authenticated
     and employee_email = lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and decided_at is null
+    and decided_by is null
     and manager_comment is null
     and exists (
       select 1 from public.employees e
@@ -247,7 +255,9 @@ create policy requests_insert on public.requests for insert to authenticated
 create policy requests_update_manager on public.requests for update to authenticated
   using (
     (select private.my_role()) = 'manager'
-    and manager_email = lower((select auth.jwt() ->> 'email'))
+    and (manager_email = lower((select auth.jwt() ->> 'email'))
+         or senior_manager_email = lower((select auth.jwt() ->> 'email')))
+    and employee_email <> lower((select auth.jwt() ->> 'email'))
     and status = 'pending'
     and exists (
       select 1 from public.windows w
