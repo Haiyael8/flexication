@@ -3,7 +3,7 @@ import { sb } from '../data-source.js';
 import { todayIsrael, decisionMessage } from '../../lib/rules.js';
 import { el, showMessage, formatDate, formatTimestamp, typeBadge, avatar } from '../ui.js';
 
-const ctx = await initProtectedPage('manager');
+const ctx = await initProtectedPage('manager', { explainWrongRole: 'This screen is for the approving manager.' });
 if (ctx) {
   document.getElementById('content').hidden = false;
   const msg = document.getElementById('msg');

@@ -34,7 +34,9 @@ export async function getSessionAndProfile() {
 
 // Guard for pages that need a signed-in user. `role` limits the page to one role (UX only,
 // the real protection is RLS). Returns { session, profile } or null after redirecting.
-export async function initProtectedPage(role = null) {
+// explainWrongRole: a sentence. If given, a user with another role stays on the page and reads it
+// (used for the manager screen, which the "Review the request" email button opens).
+export async function initProtectedPage(role = null, { explainWrongRole = '' } = {}) {
   const header = document.getElementById('app-header');
   const status = document.getElementById('status');
   const { session, profile } = await getSessionAndProfile();
@@ -47,6 +49,12 @@ export async function initProtectedPage(role = null) {
     renderHeader(header, null, signOut);
     showMessage(status, 'No permission: this account is not in the employee list.', 'error');
     await sb.auth.signOut();
+    return null;
+  }
+  if (role && profile.role !== role && explainWrongRole) {
+    renderHeader(header, profile, signOut);
+    if (hasAdminBackup()) renderDemoBanner(header, profile);
+    showMessage(status, `${explainWrongRole} You are signed in as ${profile.full_name}. Sign out, then sign in as the manager.`, 'error');
     return null;
   }
   if (role && profile.role !== role) {
